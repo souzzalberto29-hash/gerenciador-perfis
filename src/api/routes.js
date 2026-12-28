@@ -10,6 +10,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   const router = Router();
   const withStatus = (profile) => ({ ...profile, status: browserLauncher.getStatus(profile.id) });
 
+  const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
+
   router.get('/health', (req, res) => {
     res.json({ status: 'ok' });
   });
@@ -36,7 +38,6 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
 
   // Na lista a senha do proxy vem escondida. Devolver o texto escondido num PUT mantém a senha.
   router.get('/profiles', (req, res) => {
-    const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
     res.json(profileManager.getAllProfiles().map(masked).map(withStatus));
   });
 
@@ -49,12 +50,25 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
     res.json(withStatus(profileManager.updateProfile(req.params.id, req.body)));
   });
 
-  router.delete('/profiles/:id', async (req, res) => {
+  // Vai para a lixeira. Apagar de vez é em DELETE /trash/:id.
+  router.delete('/profiles/:id', (req, res) => {
     const { id } = req.params;
     if (browserLauncher.isOpen(id)) {
       throw new ConflictError('Feche o navegador deste perfil antes de apagar', 'PROFILE_OPEN');
     }
-    res.json(await profileManager.deleteProfile(id));
+    res.json(profileManager.trashProfile(id));
+  });
+
+  router.get('/trash', (req, res) => {
+    res.json(profileManager.getTrash().map(masked));
+  });
+
+  router.post('/trash/:id/restore', (req, res) => {
+    res.json(withStatus(profileManager.restoreProfile(req.params.id)));
+  });
+
+  router.delete('/trash/:id', async (req, res) => {
+    res.json(await profileManager.deleteProfile(req.params.id));
   });
 
   router.post('/profiles/:id/open', async (req, res) => {

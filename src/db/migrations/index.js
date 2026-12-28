@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import * as proxies from './002-proxies.js';
 import * as profileList from './003-profile-list.js';
+import * as trash from './004-trash.js';
 
 /**
  * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
@@ -11,4 +12,5 @@ export const MIGRATIONS = [
   (db) => db.exec(fs.readFileSync(new URL('./001-profiles.sql', import.meta.url), 'utf8')),
   proxies.up,
   profileList.up,
+  trash.up,
 ];

@@ -59,7 +59,10 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um |
 | `PUT /profiles/:id` | altera só os campos enviados |
-| `DELETE /profiles/:id` | apaga o perfil e a pasta dele (precisa estar fechado) |
+| `DELETE /profiles/:id` | manda para a lixeira (precisa estar fechado) |
+| `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
+| `POST /trash/:id/restore` | devolve o perfil, com logins, grupo e proxy |
+| `DELETE /trash/:id` | apaga de vez o perfil e a pasta dele |
 | `POST /profiles/:id/open` | abre o navegador |
 | `POST /profiles/:id/close` | fecha o navegador |
 | `POST /browsers/close-all` | fecha todos |

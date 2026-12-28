@@ -10,6 +10,7 @@ const countryNames = new Intl.DisplayNames('pt-BR', { type: 'region' });
 const form = $('form');
 
 let profiles = [];
+let trash = [];
 let lastSnapshot = '';
 let editingId = null;
 /** Salvar outro campo nunca pode mexer no proxy do perfil. */
@@ -18,7 +19,7 @@ let proxyTouched = false;
 const busy = new Set();
 /** Ids marcados. Valem entre páginas e filtros. */
 const selected = new Set();
-/** 'profiles', 'groups' ou 'tags' */
+/** 'profiles', 'groups', 'tags' ou 'trash' */
 let tab = 'profiles';
 /** null = todos; '' = sem grupo */
 let groupFilter = null;
@@ -67,7 +68,7 @@ function exitCell(profile) {
   return td;
 }
 
-function openedCell({ last_opened_at: at }) {
+function dateCell(at) {
   if (!at) return cell('Nunca', 'opened muted');
   const date = new Date(at);
   return twoLines('opened', date.toLocaleDateString('pt-BR'), date.toLocaleTimeString('pt-BR'));
@@ -100,7 +101,7 @@ function row(profile) {
   const id = cell(profile.id.slice(0, 8), 'id muted');
   id.title = profile.id;
   tr.append(pickCell(profile), cell(profile.number, 'number'), id, cell(profile.group_name || '-', 'group'),
-    twoLines('name', profile.name, profile.tags.join(', ')), exitCell(profile), openedCell(profile), status, operation);
+    twoLines('name', profile.name, profile.tags.join(', ')), exitCell(profile), dateCell(profile.last_opened_at), status, operation);
   return tr;
 }
 
@@ -168,6 +169,28 @@ function renderSummary() {
   $('summary-empty').textContent = isGroups ? 'Nenhum grupo ainda.' : 'Nenhuma tag ainda.';
 }
 
+function trashRow(profile) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = profile.id;
+  const days = Math.max(0, Math.ceil((Date.parse(profile.expires_at) - Date.now()) / 86400000));
+  const disabled = bulkRunning || busy.has(profile.id);
+  const operation = actionsCell(
+    button('Restaurar', 'restore', { disabled, className: 'primary' }),
+    button('Apagar de vez', 'delete', { disabled, className: 'danger' }),
+  );
+  operation.className = 'operation';
+  tr.append(cell(profile.number, 'number'), cell(profile.group_name || '-', 'group'),
+    twoLines('name', profile.name, profile.tags.join(', ')), dateCell(profile.deleted_at),
+    cell(days === 1 ? '1 dia' : `${days} dias`, ''), operation);
+  return tr;
+}
+
+function renderTrash() {
+  replaceRows($('trash-rows'), trash.map(trashRow));
+  $('trash-empty').hidden = trash.length > 0;
+  $('empty-trash').disabled = bulkRunning || !trash.length;
+}
+
 /** O perfil pode abrir ou fechar com o menu dele aberto. */
 function updateMenu() {
   const profile = find(menuId);
@@ -177,7 +200,9 @@ function updateMenu() {
 function render() {
   updateMenu();
   for (const el of document.querySelectorAll('[data-tab]')) el.setAttribute('aria-pressed', String(el.dataset.tab === tab));
-  for (const el of document.querySelectorAll('[data-panel]')) el.hidden = (el.dataset.panel === 'profiles') !== (tab === 'profiles');
+  const panel = ['groups', 'tags'].includes(tab) ? 'summary' : tab;
+  for (const el of document.querySelectorAll('[data-panel]')) el.hidden = el.dataset.panel !== panel;
+  if (tab === 'trash') return renderTrash();
   if (tab !== 'profiles') return renderSummary();
 
   renderGroupOptions();
@@ -196,15 +221,16 @@ function render() {
 }
 
 async function refresh() {
-  const [list, status] = await Promise.all([api('GET', '/profiles'), api('GET', '/status')]);
+  const [list, status, trashed] = await Promise.all([api('GET', '/profiles'), api('GET', '/status'), api('GET', '/trash')]);
   $('total').textContent = status.profiles.total;
   $('summary').textContent = `${status.profiles.open} de ${status.maxConcurrentBrowsers}`;
   $('memory').textContent = `${Math.round((100 * status.memory.systemUsedMb) / status.memory.systemTotalMb)}%`;
   $('close-all').disabled = list.every((p) => p.status === 'closed');
-  const snapshot = JSON.stringify(list);
+  const snapshot = JSON.stringify([list, trashed]);
   if (snapshot === lastSnapshot) return; // nada mudou: não redesenha
   lastSnapshot = snapshot;
   profiles = list;
+  trash = trashed;
   const ids = new Set(list.map((p) => p.id));
   for (const id of selected) if (!ids.has(id)) selected.delete(id);
   render();
@@ -231,8 +257,12 @@ async function runOnProfile(id, action) {
 }
 
 /** Um por vez: abrir vários juntos sobrecarrega o PC. Um erro não impede os outros. */
-async function runOnSelected(accepts, action) {
-  const targets = profiles.filter((p) => selected.has(p.id) && accepts(p) && !busy.has(p.id));
+function runOnSelected(accepts, action) {
+  return runOnMany(profiles.filter((p) => selected.has(p.id) && accepts(p)), action);
+}
+
+async function runOnMany(list, action) {
+  const targets = list.filter((p) => !busy.has(p.id));
   const failures = [];
   bulkRunning = true;
   for (const profile of targets) {
@@ -329,7 +359,7 @@ $('row-menu').addEventListener('click', (event) => {
   const profile = find(menuId);
   if (!profile) return;
   if (action === 'edit') run(() => openEditor(profile.id));
-  else if (confirm(`Apagar "${profile.name}"? Os logins e cookies dele também serão apagados. Não tem volta.`)) {
+  else if (confirm(`Mandar "${profile.name}" para a lixeira? Os logins ficam guardados por 30 dias.`)) {
     runOnProfile(profile.id, () => api('DELETE', `/profiles/${profile.id}`));
   }
 });
@@ -348,7 +378,7 @@ $('bulk-delete').addEventListener('click', () => {
   const targets = profiles.filter((p) => selected.has(p.id) && isClosed(p));
   const open = selected.size - targets.length;
   const note = open ? ` Os ${open} que estão abertos ficam.` : '';
-  if (!confirm(`Apagar ${targets.length} perfil(is)? Os logins e cookies deles também serão apagados. Não tem volta.${note}`)) return;
+  if (!confirm(`Mandar ${targets.length} perfil(is) para a lixeira? Os logins ficam guardados por 30 dias.${note}`)) return;
   const ids = new Set(targets.map((p) => p.id)); // só o que foi confirmado, mesmo que outro feche agora
   runOnSelected((p) => ids.has(p.id), ({ id }) => api('DELETE', `/profiles/${id}`));
 });
@@ -395,6 +425,22 @@ $('summary-rows').addEventListener('click', (event) => {
   $('search').value = '';
   tab = 'profiles';
   applyFilter();
+});
+
+$('trash-rows').addEventListener('click', (event) => {
+  const action = event.target.closest('button')?.dataset.action;
+  if (!action) return;
+  const { id } = event.target.closest('tr').dataset;
+  if (action === 'restore') return runOnProfile(id, () => api('POST', `/trash/${id}/restore`));
+  const { name } = trash.find((p) => p.id === id);
+  if (confirm(`Apagar "${name}" de vez? Os logins e cookies dele serão apagados. Não tem volta.`)) {
+    runOnProfile(id, () => api('DELETE', `/trash/${id}`));
+  }
+});
+$('empty-trash').addEventListener('click', () => {
+  const targets = trash; // só o que foi confirmado
+  if (!confirm(`Apagar de vez os ${targets.length} perfil(is) da lixeira? Os logins e cookies deles serão apagados. Não tem volta.`)) return;
+  runOnMany(targets, ({ id }) => api('DELETE', `/trash/${id}`));
 });
 
 $('new').addEventListener('click', () => {

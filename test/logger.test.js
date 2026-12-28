@@ -20,7 +20,7 @@ test('ações e erros vão para o arquivo, sem a senha do proxy', async (t) => {
 
   const log = fs.readFileSync(path.join(dir, 'app.log'), 'utf8');
   for (const text of ['[INFO] Perfil criado', '[DEBUG] Abrindo navegador', '[INFO] Navegador aberto',
-    '[WARN] Pedido recusado: GET /profiles/nada', '[ERROR] Falha em POST', 'causa original', '[INFO] Perfil apagado']) {
+    '[WARN] Pedido recusado: GET /profiles/nada', '[ERROR] Falha em POST', 'causa original', '[INFO] Perfil mandado para a lixeira']) {
     assert.ok(log.includes(text), text);
   }
   assert.equal(log.split('[INFO] Navegador fechado').length - 1, 1);

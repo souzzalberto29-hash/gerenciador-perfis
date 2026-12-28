@@ -123,5 +123,19 @@ test('interface: grupos, tags, seleção, ações em massa e páginas', async (t
   await page.getByText('Total: 20').waitFor();
   assert.equal(inGroup('Clientes'), 0);
   assert.equal(profileManager.countProfiles(), 20);
+
+  await click('Lixeira');
+  const trashed = page.locator('#trash-rows tr');
+  await trashed.nth(2).waitFor();
+  await page.getByText('30 dias', { exact: true }).first().waitFor();
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/lixeira.png` });
+  await trashed.first().getByRole('button', { name: 'Restaurar' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#trash-rows tr').length === 2);
+  assert.equal(inGroup('Clientes'), 1);
+  await trashed.first().getByRole('button', { name: 'Apagar de vez' }).click();
+  await page.waitForFunction(() => document.querySelectorAll('#trash-rows tr').length === 1);
+  await click('Esvaziar lixeira');
+  await page.getByText('A lixeira está vazia').waitFor();
+  assert.equal(profileManager.countProfiles(), 21);
   assert.deepEqual(problems, []);
 });

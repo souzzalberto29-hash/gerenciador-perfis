@@ -43,6 +43,10 @@ function readImportData(jsonData) {
   return data;
 }
 
+/** Quanto tempo um perfil apagado espera na lixeira antes de sumir de vez. */
+export const TRASH_DAYS = 30;
+const DAY_MS = 24 * 60 * 60 * 1000;
+
 /** O IP e o país vêm do último teste do proxy do perfil. */
 const SELECT = `
   SELECT profiles.*, proxies.last_ip, proxies.last_country
@@ -68,9 +72,9 @@ export class ProfileManager {
           (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
            @fingerprint_config, @tags, @group_name, @notes, @created_at, @updated_at)
       `),
-      all: db.prepare(`${SELECT} ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
-      count: db.prepare('SELECT COUNT(*) FROM profiles').pluck(),
-      byId: db.prepare(`${SELECT} WHERE profiles.id = ?`),
+      all: db.prepare(`${SELECT} WHERE deleted_at IS NULL ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
+      count: db.prepare('SELECT COUNT(*) FROM profiles WHERE deleted_at IS NULL').pluck(),
+      byId: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NULL`),
       update: db.prepare(`
         UPDATE profiles
         SET name = @name, proxy_id = @proxy_id, fingerprint_config = @fingerprint_config,
@@ -78,6 +82,9 @@ export class ProfileManager {
         WHERE id = @id
       `),
       opened: db.prepare('UPDATE profiles SET last_opened_at = ? WHERE id = ?'),
+      trash: db.prepare(`${SELECT} WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, profiles.rowid DESC`),
+      trashedById: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NOT NULL`),
+      setDeletedAt: db.prepare('UPDATE profiles SET deleted_at = ? WHERE id = ?'),
       delete: db.prepare('DELETE FROM profiles WHERE id = ?'),
     };
   }
@@ -164,17 +171,47 @@ export class ProfileManager {
   }
 
   /**
-   * Apaga o perfil e a pasta dele (cookies, logins). Não tem volta.
+   * Manda para a lixeira. Logins, grupo e proxy ficam guardados.
    * O navegador do perfil precisa estar fechado: quem chama garante isso.
    */
+  trashProfile(id) {
+    this.getProfileById(id);
+    this.#statements.setDeletedAt.run(new Date().toISOString(), id);
+    logger.info('Perfil mandado para a lixeira', { id });
+    return { id, trashed: true };
+  }
+
+  /** Perfis na lixeira, com a data em que somem de vez. */
+  getTrash() {
+    return this.#statements.trash.all().map((row) => ({
+      ...this.#toProfile(row),
+      expires_at: new Date(Date.parse(row.deleted_at) + TRASH_DAYS * DAY_MS).toISOString(),
+    }));
+  }
+
+  restoreProfile(id) {
+    this.#getTrashed(id);
+    this.#statements.setDeletedAt.run(null, id);
+    logger.info('Perfil restaurado da lixeira', { id });
+    return this.getProfileById(id);
+  }
+
+  /** Apaga de vez quem já passou do prazo na lixeira. */
+  async purgeExpired(now = Date.now()) {
+    for (const { id, expires_at: expiresAt } of this.getTrash()) {
+      if (Date.parse(expiresAt) <= now) await this.deleteProfile(id);
+    }
+  }
+
+  /** Apaga de vez o perfil e a pasta dele (cookies, logins). Só vale para quem está na lixeira. */
   async deleteProfile(id) {
-    const { userDataDir } = this.getProfileById(id);
-    // O banco vai primeiro: assim ninguém abre o perfil enquanto a pasta é apagada.
+    const { userDataDir } = this.#getTrashed(id);
+    // O banco vai primeiro: assim ninguém restaura o perfil enquanto a pasta é apagada.
     this.#statements.delete.run(id);
     try {
       // No Windows os arquivos podem ficar presos por um instante após fechar o navegador.
       await fs.rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-      logger.info('Perfil apagado', { id });
+      logger.info('Perfil apagado de vez', { id });
       return { id, folderRemoved: true };
     } catch (error) {
       logger.error(`Perfil ${id} apagado, mas a pasta ficou em ${userDataDir}`, error);
@@ -208,6 +245,12 @@ export class ProfileManager {
     const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes });
     logger.info('Perfil importado', { id: profile.id });
     return profile;
+  }
+
+  #getTrashed(id) {
+    const row = this.#statements.trashedById.get(id);
+    if (!row) throw new NotFoundError(`Perfil não está na lixeira: ${id}`);
+    return this.#toProfile(row);
   }
 
   /**

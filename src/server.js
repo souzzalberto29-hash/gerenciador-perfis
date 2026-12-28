@@ -41,12 +41,22 @@ export async function startServer(config) {
     throw error;
   }
 
+  // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
+  let purging = Promise.resolve();
+  const purge = () => {
+    purging = profileManager.purgeExpired().catch((error) => logger.error('Falha ao limpar a lixeira', error));
+  };
+  purge();
+  const purgeTimer = setInterval(purge, 6 * 60 * 60 * 1000);
+
   /** Para de aceitar pedidos, fecha os navegadores e só então fecha o banco. */
   async function stop() {
+    clearInterval(purgeTimer);
     const serverClosed = new Promise((resolve) => server.close(resolve));
     const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop()]);
     server.closeAllConnections();
     await serverClosed;
+    await purging;
     db.close();
     return result;
   }

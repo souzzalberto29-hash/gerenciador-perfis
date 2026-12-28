@@ -27,6 +27,7 @@
       <button type="button" data-tab="profiles" aria-pressed="true">Perfis</button>
       <button type="button" data-tab="groups" aria-pressed="false">Grupos</button>
       <button type="button" data-tab="tags" aria-pressed="false">Tags</button>
+      <button type="button" data-tab="trash" aria-pressed="false">Lixeira</button>
     </div>
     <p id="message" class="error" role="alert" hidden></p>
 
@@ -71,6 +72,20 @@
           <tbody id="summary-rows"></tbody>
         </table>
         <p id="summary-empty" class="empty" hidden></p>
+      </div>
+    </div>
+
+    <div class="panel" data-panel="trash" hidden>
+      <div class="toolbar">
+        <span class="muted">Os logins continuam guardados. Depois de 30 dias, o perfil é apagado de vez.</span>
+        <button id="empty-trash" type="button" class="danger end">Esvaziar lixeira</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Nº</th><th>Grupo</th><th>Nome</th><th>Apagado em</th><th>Some em</th><th class="operation">Operação</th></tr></thead>
+          <tbody id="trash-rows"></tbody>
+        </table>
+        <p id="trash-empty" class="empty" hidden>A lixeira está vazia.</p>
       </div>
     </div>
   </main>

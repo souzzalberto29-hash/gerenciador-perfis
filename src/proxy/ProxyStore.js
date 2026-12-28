@@ -37,7 +37,8 @@ export class ProxyStore {
       sameAddress: db.prepare(
         'SELECT id FROM proxies WHERE host = @host AND port = @port AND type = @type AND username IS @username',
       ),
-      profiles: db.prepare('SELECT id, name, proxy_id FROM profiles WHERE proxy_id IS NOT NULL ORDER BY name'),
+      profiles: db.prepare('SELECT id, name, proxy_id FROM profiles WHERE proxy_id IS NOT NULL AND deleted_at IS NULL ORDER BY name'),
+      trashed: db.prepare('SELECT COUNT(*) FROM profiles WHERE proxy_id = ? AND deleted_at IS NOT NULL').pluck(),
       insert: db.prepare(`
         INSERT INTO proxies (id, type, host, port, username, name, tags, created_at, updated_at)
         VALUES (@id, @type, @host, @port, @username, @name, @tags, @now, @now)
@@ -147,6 +148,10 @@ export class ProxyStore {
     const { profiles } = this.get(id);
     if (profiles.length) {
       throw new ConflictError(`Este proxy está em uso por ${profiles.length} perfil(is). Troque o proxy deles antes.`, 'PROXY_IN_USE');
+    }
+    const trashed = this.#sql.trashed.get(id);
+    if (trashed) {
+      throw new ConflictError(`Este proxy está guardado para ${trashed} perfil(is) na lixeira. Apague-os de vez antes.`, 'PROXY_IN_USE');
     }
     this.#sql.delete.run(id);
     logger.info('Proxy apagado', { id });

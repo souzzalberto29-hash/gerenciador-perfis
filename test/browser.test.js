@@ -88,7 +88,7 @@ test('limite vale com pedidos simultâneos; fechar libera a vaga', async (t) => 
   const all = await api('POST', '/browsers/close-all');
   assert.equal(all.body.closed.length, 2);
   assert.deepEqual(all.body.failed, []);
-  assert.equal((await api('DELETE', `/profiles/${closed}`)).body.folderRemoved, true);
+  assert.equal((await api('DELETE', `/profiles/${closed}`)).body.trashed, true);
 });
 
 test('fechar durante a abertura não deixa navegador perdido', async (t) => {

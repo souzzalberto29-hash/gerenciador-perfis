@@ -43,9 +43,43 @@ test('criar, listar, buscar, alterar e apagar', async (t) => {
   assert.deepEqual(updated.body.fingerprint_config, { ...DEFAULT_FINGERPRINT, userAgent: 'UA' });
   assert.deepEqual((await api('GET', `/profiles/${id}`)).body, updated.body);
 
-  assert.deepEqual((await api('DELETE', `/profiles/${id}`)).body, { id, folderRemoved: true });
+  assert.deepEqual((await api('DELETE', `/profiles/${id}`)).body, { id, trashed: true });
+  assert.ok(fs.existsSync(userDataDir));
+  assert.deepEqual((await api('DELETE', `/trash/${id}`)).body, { id, folderRemoved: true });
   assert.ok(!fs.existsSync(userDataDir));
   assert.equal((await api('GET', `/profiles/${id}`)).status, 404);
+});
+
+test('lixeira: some da lista, volta com tudo, guarda o proxy e vence em 30 dias', async (t) => {
+  const { api, profileManager, proxyStore } = await startTestBackend(t);
+  const { body: before } = await api('POST', '/profiles', { name: 'Loja', proxy: '1.2.3.4:80:maria:segredo', group_name: 'Clientes', tags: ['a'] });
+  const { id, proxy_id: proxyId, userDataDir } = before;
+  fs.writeFileSync(`${userDataDir}/cookies`, 'login');
+  assert.equal((await api('DELETE', `/trash/${id}`)).status, 404); // só apaga de vez quem está na lixeira
+  await api('DELETE', `/profiles/${id}`);
+
+  assert.deepEqual((await api('GET', '/profiles')).body, []);
+  assert.equal((await api('GET', '/status')).body.profiles.total, 0);
+  for (const [method, route, body] of [['GET', ''], ['PUT', '', { name: 'x' }], ['DELETE', ''], ['POST', '/open']]) {
+    assert.equal((await api(method, `/profiles/${id}${route}`, body)).status, 404, method + route);
+  }
+  const { body: [trashed] } = await api('GET', '/trash');
+  assert.equal(trashed.proxy, '1.2.3.4:80:maria:********');
+  assert.equal(Date.parse(trashed.expires_at) - Date.parse(trashed.deleted_at), 30 * 86400000);
+  assert.deepEqual(proxyStore.get(proxyId).profiles, []);
+  const refused = await api('DELETE', `/proxies/${proxyId}`);
+  assert.match(refused.body.error.message, /lixeira/);
+
+  await profileManager.purgeExpired(Date.parse(trashed.expires_at) - 1);
+  assert.deepEqual((await api('POST', `/trash/${id}/restore`)).body, before);
+  assert.equal(fs.readFileSync(`${userDataDir}/cookies`, 'utf8'), 'login');
+  assert.equal((await api('POST', `/trash/${id}/restore`)).status, 404);
+
+  await api('DELETE', `/profiles/${id}`);
+  await profileManager.purgeExpired(Date.now() + 31 * 86400000);
+  assert.deepEqual((await api('GET', '/trash')).body, []);
+  assert.ok(!fs.existsSync(userDataDir));
+  assert.equal((await api('DELETE', `/proxies/${proxyId}`)).status, 200);
 });
 
 test('entradas inválidas viram erro claro', async (t) => {
