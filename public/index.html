@@ -9,23 +9,45 @@
 </head>
 <body>
   <header>
-    <h1>Perfis</h1>
-    <p id="summary" role="status">Carregando...</p>
-    <div class="actions">
+    <h1>Gerenciador</h1>
+    <nav aria-label="Telas">
+      <button type="button" data-view="profiles" aria-pressed="true">Perfis</button>
+      <button type="button" data-view="proxies" aria-pressed="false">Proxies</button>
+    </nav>
+    <p id="summary" class="summary" role="status" data-screen="profiles">Carregando...</p>
+    <p id="proxy-summary" class="summary" role="status" data-screen="proxies" hidden></p>
+    <div class="actions" data-screen="profiles">
       <button id="close-all" type="button">Fechar todos</button>
       <button id="new" type="button" class="primary">Novo perfil</button>
     </div>
+    <div class="actions" data-screen="proxies" hidden>
+      <button id="test-all" type="button">Testar todos</button>
+      <button id="new-proxy" type="button">Novo proxy</button>
+      <button id="import" type="button" class="primary">Importar lista</button>
+    </div>
   </header>
 
-  <main>
-    <input id="search" type="search" placeholder="Buscar por nome ou tag" aria-label="Buscar por nome ou tag">
-    <p id="message" role="alert" hidden></p>
+  <main data-screen="profiles">
+    <input id="search" class="search" type="search" placeholder="Buscar por nome ou tag" aria-label="Buscar por nome ou tag">
+    <p id="message" class="error" role="alert" hidden></p>
     <div class="table-wrap">
       <table>
         <thead><tr><th>Nome</th><th>Proxy</th><th>Tags</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead>
         <tbody id="rows"></tbody>
       </table>
-      <p id="empty" hidden></p>
+      <p id="empty" class="empty" hidden></p>
+    </div>
+  </main>
+
+  <main data-screen="proxies" hidden>
+    <input id="proxy-search" class="search" type="search" placeholder="Filtrar por apelido, endereço, IP ou país" aria-label="Filtrar proxies">
+    <p id="proxy-message" class="error" role="alert" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Endereço</th><th>Saída</th><th>Último teste</th><th>Perfis e alertas</th><th><span class="sr-only">Ações</span></th></tr></thead>
+        <tbody id="proxy-rows"></tbody>
+      </table>
+      <p id="proxy-empty" class="empty" hidden></p>
     </div>
   </main>
 
@@ -33,15 +55,85 @@
     <form id="form">
       <h2 id="editor-title">Novo perfil</h2>
       <label>Nome <input name="name" required autocomplete="off"></label>
+      <label>Escolher da lista
+        <select name="proxy_id"></select>
+      </label>
       <label>Proxy
         <input name="proxy" autocomplete="off" spellcheck="false" placeholder="ip:porta:usuario:senha">
-        <small>Para SOCKS5, comece com socks5://. Vazio = sem proxy.</small>
+        <small>Para SOCKS5, comece com socks5://. Vazio = sem proxy. Um novo entra na lista sozinho.</small>
       </label>
       <label>Tags <input name="tags" autocomplete="off" placeholder="separadas por vírgula"></label>
       <label>Anotações <textarea name="notes" rows="3"></textarea></label>
-      <p id="form-error" role="alert" hidden></p>
+      <p id="form-error" class="error" role="alert" hidden></p>
       <div class="actions">
         <button id="cancel" type="button">Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="proxy-editor" aria-labelledby="proxy-title">
+    <form id="proxy-form" autocomplete="off">
+      <h2 id="proxy-title"></h2>
+      <div class="pair">
+        <label>Tipo
+          <select name="type"><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
+        </label>
+        <label>Porta <input name="port" required inputmode="numeric"></label>
+      </div>
+      <label>Endereço <input name="host" required spellcheck="false" placeholder="ip ou domínio"></label>
+      <div class="pair">
+        <label>Usuário <input name="username" spellcheck="false"></label>
+        <label>Senha <input name="password" type="password" autocomplete="new-password"></label>
+      </div>
+      <label>Link de rotação
+        <input name="rotation_url" type="password" autocomplete="new-password">
+        <small>Do fornecedor, para trocar o IP. Só http ou https.</small>
+      </label>
+      <label id="clear-rotation" class="check" hidden><input name="clear_rotation" type="checkbox"> Remover o link guardado</label>
+      <label>Apelido <input name="name"></label>
+      <label>Etiquetas <input name="tags" placeholder="separadas por vírgula"></label>
+      <p id="proxy-form-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="importer" aria-labelledby="import-title">
+    <form id="import-form" autocomplete="off">
+      <h2 id="import-title">Importar lista de proxies</h2>
+      <label>Um por linha
+        <textarea name="text" rows="8" required spellcheck="false" placeholder="ip:porta:usuario:senha&#10;socks5://ip:porta:usuario:senha&#10;usuario:senha@ip:porta"></textarea>
+      </label>
+      <div class="pair">
+        <label>Linhas sem tipo são
+          <select name="default_type"><option value="http">HTTP</option><option value="socks5">SOCKS5</option></select>
+        </label>
+        <label>Etiquetas <input name="labels" placeholder="opcional"></label>
+      </div>
+      <p id="import-error" class="error" role="alert" hidden></p>
+      <div id="import-result" role="status" hidden>
+        <strong id="import-totals"></strong>
+        <ul id="import-lines"></ul>
+      </div>
+      <div class="actions">
+        <button type="button" data-close>Fechar janela</button>
+        <button type="submit" class="primary">Importar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="users" aria-labelledby="users-title">
+    <form id="users-form">
+      <h2 id="users-title"></h2>
+      <div id="users-list"></div>
+      <p id="users-empty" class="muted" hidden>Nenhum perfil criado ainda.</p>
+      <small>Vale na próxima vez que o perfil abrir. Desmarcado, o perfil fica sem proxy.</small>
+      <p id="users-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
         <button type="submit" class="primary">Salvar</button>
       </div>
     </form>

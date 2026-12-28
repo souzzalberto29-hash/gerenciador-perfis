@@ -3,7 +3,9 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { parseProxy } from '../utils/proxy.js';
+import { ProxyStore } from '../proxy/ProxyStore.js';
+import { maskProxy, parseProxy } from '../utils/proxy.js';
+import { normalizeTags } from '../utils/tags.js';
 import { buildFingerprint } from './fingerprint.js';
 
 function normalizeName(name) {
@@ -13,13 +15,6 @@ function normalizeName(name) {
 
 function normalizeProxy(proxy) {
   return parseProxy(proxy) ? proxy.trim() : null;
-}
-
-function normalizeTags(tags) {
-  if (!Array.isArray(tags) || tags.some((tag) => typeof tag !== 'string')) {
-    throw new ValidationError('tags deve ser uma lista de textos');
-  }
-  return [...new Set(tags.map((tag) => tag.trim()).filter(Boolean))];
 }
 
 function normalizeNotes(notes) {
@@ -45,24 +40,28 @@ function readImportData(jsonData) {
 
 /** Cria, lê, altera e apaga perfis: a linha no banco e a pasta isolada de cada um. */
 export class ProfileManager {
+  #db;
   #profilesDir;
+  #proxies;
   #statements;
 
-  constructor({ db, profilesDir }) {
+  constructor({ db, profilesDir, proxyStore = new ProxyStore(db) }) {
+    this.#db = db;
     this.#profilesDir = path.resolve(profilesDir);
+    this.#proxies = proxyStore;
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, name, proxy, userDataDir, fingerprint_config, tags, notes, created_at, updated_at)
+          (id, name, proxy_id, userDataDir, fingerprint_config, tags, notes, created_at, updated_at)
         VALUES
-          (@id, @name, @proxy, @userDataDir, @fingerprint_config, @tags, @notes, @created_at, @updated_at)
+          (@id, @name, @proxy_id, @userDataDir, @fingerprint_config, @tags, @notes, @created_at, @updated_at)
       `),
       all: db.prepare('SELECT * FROM profiles ORDER BY created_at DESC, rowid DESC'),
       count: db.prepare('SELECT COUNT(*) FROM profiles').pluck(),
       byId: db.prepare('SELECT * FROM profiles WHERE id = ?'),
       update: db.prepare(`
         UPDATE profiles
-        SET name = @name, proxy = @proxy, fingerprint_config = @fingerprint_config,
+        SET name = @name, proxy_id = @proxy_id, fingerprint_config = @fingerprint_config,
             tags = @tags, notes = @notes, updated_at = @updated_at
         WHERE id = @id
       `),
@@ -73,16 +72,16 @@ export class ProfileManager {
   /**
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
-   * @param {{ fingerprint_config?: object, tags?: string[], notes?: string }} options
+   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], notes?: string }} options
+   *   proxy_id usa um proxy já cadastrado, no lugar do texto
    */
   async createProfile(name, proxy = null, options = {}) {
-    const { fingerprint_config = {}, tags = [], notes = '' } = options;
+    const { proxy_id, fingerprint_config = {}, tags = [], notes = '' } = options;
     const id = uuidv4();
     const now = new Date().toISOString();
     const row = {
       id,
       name: normalizeName(name),
-      proxy: normalizeProxy(proxy),
       userDataDir: id,
       fingerprint_config: JSON.stringify(buildFingerprint(fingerprint_config)),
       tags: JSON.stringify(normalizeTags(tags)),
@@ -91,10 +90,12 @@ export class ProfileManager {
       updated_at: now,
     };
 
+    const findProxyId = this.#proxyChoice({ proxy, proxy_id });
+
     const folder = this.#resolveFolder(row.userDataDir);
     await fs.mkdir(folder, { recursive: true });
     try {
-      this.#statements.insert.run(row);
+      this.#db.transaction(() => this.#statements.insert.run({ ...row, proxy_id: findProxyId() }))();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
       throw error;
@@ -119,25 +120,26 @@ export class ProfileManager {
   }
 
   /**
-   * Altera só os campos enviados: name, proxy, fingerprint_config, tags, notes.
+   * Altera só os campos enviados: name, proxy ou proxy_id, fingerprint_config, tags, notes.
    * Em fingerprint_config, o que não for enviado mantém o valor atual.
    */
   updateProfile(id, data) {
     const current = this.getProfileById(id);
-    const { name, proxy, fingerprint_config, tags, notes } = data ?? {};
-    if ([name, proxy, fingerprint_config, tags, notes].every((value) => value === undefined)) {
-      throw new ValidationError('Envie ao menos um campo: name, proxy, fingerprint_config, tags ou notes');
+    const { name, proxy, proxy_id, fingerprint_config, tags, notes } = data ?? {};
+    if ([name, proxy, proxy_id, fingerprint_config, tags, notes].every((value) => value === undefined)) {
+      throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags ou notes');
     }
 
-    this.#statements.update.run({
+    const findProxyId = this.#proxyChoice({ proxy, proxy_id }, current);
+    const row = {
       id,
       name: name === undefined ? current.name : normalizeName(name),
-      proxy: proxy === undefined ? current.proxy : normalizeProxy(proxy),
       fingerprint_config: JSON.stringify(buildFingerprint(fingerprint_config, current.fingerprint_config)),
       tags: JSON.stringify(tags === undefined ? current.tags : normalizeTags(tags)),
       notes: notes === undefined ? current.notes : normalizeNotes(notes),
       updated_at: new Date().toISOString(),
-    });
+    };
+    this.#db.transaction(() => this.#statements.update.run({ ...row, proxy_id: findProxyId() }))();
     logger.info('Perfil alterado', { id });
     return this.getProfileById(id);
   }
@@ -189,6 +191,24 @@ export class ProfileManager {
     return profile;
   }
 
+  /**
+   * Decide o proxy a partir do texto ("proxy") ou do cadastro ("proxy_id"). Um campo igual
+   * ao atual conta como não enviado: quem lê o perfil, muda um dos dois e devolve tudo
+   * consegue o que quer. Valida já, mas só cadastra o proxy quando a função devolvida é chamada.
+   */
+  #proxyChoice({ proxy, proxy_id: proxyId }, current = { proxy: null, proxy_id: null }) {
+    const text = proxy === maskProxy(current.proxy) ? current.proxy : normalizeProxy(proxy);
+    const textChanged = proxy !== undefined && text !== current.proxy;
+    const idChanged = proxyId !== undefined && (proxyId || null) !== current.proxy_id;
+    if (idChanged && proxyId) this.#proxies.get(proxyId); // lança se não existir
+    if (textChanged && idChanged && text !== (proxyId ? this.#proxies.getText(proxyId) : null)) {
+      throw new ValidationError('Envie proxy ou proxy_id, não os dois com valores diferentes');
+    }
+    if (idChanged) return () => proxyId || null;
+    if (textChanged) return () => (text ? this.#proxies.findOrCreate(text) : null);
+    return () => current.proxy_id;
+  }
+
   /** Caminho absoluto da pasta, recusando qualquer coisa fora da pasta de perfis. */
   #resolveFolder(relativeDir) {
     const folder = path.resolve(this.#profilesDir, relativeDir);
@@ -201,6 +221,7 @@ export class ProfileManager {
   #toProfile(row) {
     return {
       ...row,
+      proxy: row.proxy_id && this.#proxies.getText(row.proxy_id),
       userDataDir: this.#resolveFolder(row.userDataDir),
       fingerprint_config: JSON.parse(row.fingerprint_config),
       tags: JSON.parse(row.tags),

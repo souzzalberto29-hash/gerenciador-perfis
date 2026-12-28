@@ -20,3 +20,20 @@ export function parseProxy(proxy) {
   const parsed = { server: `${type}://${host}:${Number(port)}` };
   return username === undefined ? parsed : { ...parsed, username, password };
 }
+
+/** Aparece no lugar da senha nas listagens. Devolvida num PUT, significa "a mesma senha". */
+export const PASSWORD_MASK = '********';
+
+/** Monta o texto que o parseProxy entende. Sem usuário, não há senha. */
+export function formatProxy({ type, host, port, username, password }) {
+  const prefix = type === 'socks5' ? 'socks5://' : '';
+  const credentials = username ? `:${username}:${password}` : '';
+  return `${prefix}${host}:${port}${credentials}`;
+}
+
+/** O mesmo texto, com a senha escondida. */
+export function maskProxy(proxy) {
+  if (!proxy) return null;
+  const parts = splitProxy(proxy);
+  return formatProxy({ ...parts, password: PASSWORD_MASK });
+}
