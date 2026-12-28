@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
 import { parseProxy } from '../utils/proxy.js';
 import { buildFingerprint } from './fingerprint.js';
 
@@ -26,6 +27,22 @@ function normalizeNotes(notes) {
   return notes;
 }
 
+/** Aceita o JSON como texto ou já convertido em objeto. */
+function readImportData(jsonData) {
+  let data = jsonData;
+  if (typeof jsonData === 'string') {
+    try {
+      data = JSON.parse(jsonData);
+    } catch {
+      throw new ValidationError('importação: o texto não é um JSON válido');
+    }
+  }
+  if (data === null || typeof data !== 'object' || Array.isArray(data)) {
+    throw new ValidationError('importação: envie o JSON de um único perfil');
+  }
+  return data;
+}
+
 /** Cria, lê, altera e apaga perfis: a linha no banco e a pasta isolada de cada um. */
 export class ProfileManager {
   #profilesDir;
@@ -41,6 +58,7 @@ export class ProfileManager {
           (@id, @name, @proxy, @userDataDir, @fingerprint_config, @tags, @notes, @created_at, @updated_at)
       `),
       all: db.prepare('SELECT * FROM profiles ORDER BY created_at DESC, rowid DESC'),
+      count: db.prepare('SELECT COUNT(*) FROM profiles').pluck(),
       byId: db.prepare('SELECT * FROM profiles WHERE id = ?'),
       update: db.prepare(`
         UPDATE profiles
@@ -81,11 +99,16 @@ export class ProfileManager {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
       throw error;
     }
+    logger.info('Perfil criado', { id, name: row.name });
     return this.getProfileById(id);
   }
 
   getAllProfiles() {
     return this.#statements.all.all().map((row) => this.#toProfile(row));
+  }
+
+  countProfiles() {
+    return this.#statements.count.get();
   }
 
   /** Lança NotFoundError se o perfil não existir. */
@@ -115,6 +138,7 @@ export class ProfileManager {
       notes: notes === undefined ? current.notes : normalizeNotes(notes),
       updated_at: new Date().toISOString(),
     });
+    logger.info('Perfil alterado', { id });
     return this.getProfileById(id);
   }
 
@@ -129,11 +153,40 @@ export class ProfileManager {
     try {
       // No Windows os arquivos podem ficar presos por um instante após fechar o navegador.
       await fs.rm(userDataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+      logger.info('Perfil apagado', { id });
       return { id, folderRemoved: true };
     } catch (error) {
-      console.error(`Perfil ${id} apagado, mas a pasta ficou em ${userDataDir}:`, error.message);
+      logger.error(`Perfil ${id} apagado, mas a pasta ficou em ${userDataDir}`, error);
       return { id, folderRemoved: false };
     }
+  }
+
+  /**
+   * JSON completo do perfil, inclusive a senha do proxy.
+   * Cookies e logins não entram: eles ficam na pasta do perfil.
+   */
+  exportProfile(id) {
+    const profile = this.getProfileById(id);
+    logger.info('Perfil exportado', { id });
+    return profile;
+  }
+
+  /** Lista com o JSON completo de todos os perfis. */
+  exportAllProfiles() {
+    const profiles = this.getAllProfiles();
+    logger.info('Todos os perfis exportados', { total: profiles.length });
+    return profiles;
+  }
+
+  /**
+   * Cria um perfil novo a partir do JSON do exportProfile (texto ou objeto).
+   * O novo perfil recebe id, pasta e datas próprios; os do JSON são ignorados.
+   */
+  async importProfile(jsonData) {
+    const { name, proxy, fingerprint_config, tags, notes } = readImportData(jsonData);
+    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, notes });
+    logger.info('Perfil importado', { id: profile.id });
+    return profile;
   }
 
   /** Caminho absoluto da pasta, recusando qualquer coisa fora da pasta de perfis. */

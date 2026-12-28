@@ -1,10 +1,31 @@
+import os from 'node:os';
 import { Router } from 'express';
 import { ConflictError } from '../utils/errors.js';
+
+const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
 export function createRoutes({ profileManager, browserLauncher }) {
   const router = Router();
   const withStatus = (profile) => ({ ...profile, status: browserLauncher.getStatus(profile.id) });
+
+  router.get('/health', (req, res) => {
+    res.json({ status: 'ok' });
+  });
+
+  router.get('/status', (req, res) => {
+    res.json({
+      profiles: { total: profileManager.countProfiles(), open: browserLauncher.openCount },
+      maxConcurrentBrowsers: browserLauncher.maxOpen,
+      // Os navegadores rodam em processos separados: aparecem no sistema, não em apiMb.
+      memory: {
+        apiMb: toMb(process.memoryUsage.rss()),
+        systemUsedMb: toMb(os.totalmem() - os.freemem()),
+        systemTotalMb: toMb(os.totalmem()),
+      },
+      uptimeSeconds: Math.round(process.uptime()),
+    });
+  });
 
   router.post('/profiles', async (req, res) => {
     const { name, proxy, fingerprint_config, tags, notes } = req.body ?? {};

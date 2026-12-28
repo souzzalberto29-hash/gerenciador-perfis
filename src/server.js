@@ -3,16 +3,19 @@ import { createApp } from './api/app.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
+import { logger } from './utils/logger.js';
 
 /**
  * Monta e liga tudo. Separado do index.js para o Electron (e os testes)
  * poderem iniciar o backend dentro do próprio processo.
  */
 export async function startServer(config) {
+  if (config.logPath) logger.setFile(config.logPath);
   const db = openDatabase(config.dbPath);
-  const profileManager = new ProfileManager({ db, profilesDir: config.profilesDir });
+  const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath });
   const browserLauncher = new BrowserLauncher({
-    maxOpen: config.maxOpenBrowsers,
+    maxOpen: config.maxConcurrentBrowsers,
+    language: config.defaultLanguage,
     headless: config.headless,
     channel: config.browserChannel,
   });

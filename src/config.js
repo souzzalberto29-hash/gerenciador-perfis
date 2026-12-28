@@ -14,6 +14,16 @@ function readInt(env, key, fallback, min, max) {
   return value;
 }
 
+/** Idioma no formato "pt-BR", "en-US"... */
+function readLanguage(env, key, fallback) {
+  const raw = env[key] || fallback;
+  try {
+    return new Intl.Locale(raw).toString();
+  } catch {
+    throw new Error(`Configuração inválida: ${key}="${raw}" (esperado algo como pt-BR ou en-US)`);
+  }
+}
+
 /** Monta a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(PROJECT_ROOT, env.DATA_DIR || 'data');
@@ -22,8 +32,11 @@ export function loadConfig(env = process.env) {
     host: '127.0.0.1',
     port: readInt(env, 'PORT', 3777, 0, 65535),
     dbPath: path.join(dataDir, 'profiles.db'),
-    profilesDir: path.join(dataDir, 'profiles'),
-    maxOpenBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
+    profilesPath: path.join(dataDir, 'profiles'),
+    logPath: path.join(PROJECT_ROOT, 'logs', 'app.log'),
+    maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
+    // Idioma que os navegadores informam aos sites.
+    defaultLanguage: readLanguage(env, 'DEFAULT_LANGUAGE', 'pt-BR'),
     headless: env.HEADLESS === 'true',
     browserChannel: env.BROWSER_CHANNEL || undefined,
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),

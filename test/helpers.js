@@ -6,12 +6,15 @@ import { startServer } from '../src/server.js';
 /** Sobe o backend de verdade numa pasta temporária e porta livre. */
 export async function startTestBackend(t, overrides = {}) {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'perfis-test-'));
+  // O log continua indo para o arquivo; só não polui a saída dos testes.
+  for (const level of ['debug', 'info', 'warn']) t.mock.method(console, level, () => {});
   const backend = await startServer({
     host: '127.0.0.1',
     port: 0,
     dbPath: path.join(dir, 'profiles.db'),
-    profilesDir: path.join(dir, 'profiles'),
-    maxOpenBrowsers: 10,
+    profilesPath: path.join(dir, 'profiles'),
+    logPath: path.join(dir, 'app.log'),
+    maxConcurrentBrowsers: 10,
     headless: true,
     allowedOrigins: [],
     ...overrides,

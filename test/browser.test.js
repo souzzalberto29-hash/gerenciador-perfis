@@ -66,7 +66,7 @@ test('proxy com senha, fingerprint, isolamento e cookies que persistem', async (
 });
 
 test('limite vale com pedidos simultâneos; fechar libera a vaga', async (t) => {
-  const { api, profileManager, browserLauncher } = await startTestBackend(t, { maxOpenBrowsers: 2 });
+  const { api, profileManager, browserLauncher } = await startTestBackend(t, { maxConcurrentBrowsers: 2 });
   const ids = [];
   for (const name of ['1', '2', '3']) ids.push((await profileManager.createProfile(name)).id);
 

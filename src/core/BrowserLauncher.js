@@ -1,5 +1,6 @@
 import { chromium } from 'playwright';
 import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
 import { parseProxy } from '../utils/proxy.js';
 import { toContextOptions } from './fingerprint.js';
 
@@ -11,13 +12,24 @@ export class BrowserLauncher {
   #maxOpen;
   #headless;
   #channel;
+  #language;
   /** profileId -> { status, openedAt, context, ready } */
   #open = new Map();
 
-  constructor({ maxOpen = 10, headless = false, channel } = {}) {
+  constructor({ maxOpen = 10, headless = false, channel, language } = {}) {
     this.#maxOpen = maxOpen;
     this.#headless = headless;
     this.#channel = channel;
+    this.#language = language;
+  }
+
+  get maxOpen() {
+    return this.#maxOpen;
+  }
+
+  /** Quantos estão abertos agora (não conta os que ainda estão abrindo ou fechando). */
+  get openCount() {
+    return [...this.#open.values()].filter((entry) => entry.status === 'open').length;
   }
 
   isOpen(profileId) {
@@ -45,6 +57,7 @@ export class BrowserLauncher {
     // simultâneos não conseguem passar do limite nem abrir o mesmo perfil duas vezes.
     const entry = { status: 'opening', openedAt: null, context: null, ready: null };
     this.#open.set(profile.id, entry);
+    logger.debug('Abrindo navegador', { profileId: profile.id });
     entry.ready = this.#launch(profile, entry);
     await entry.ready;
     return { profileId: profile.id, status: entry.status, openedAt: entry.openedAt };
@@ -69,7 +82,10 @@ export class BrowserLauncher {
     const failed = [];
     results.forEach((result, i) => {
       if (result.status === 'fulfilled') closed.push(ids[i]);
-      else failed.push({ profileId: ids[i], message: result.reason.message });
+      else {
+        logger.error(`Falha ao fechar o navegador ${ids[i]}`, result.reason);
+        failed.push({ profileId: ids[i], message: result.reason.message });
+      }
     });
     return { closed, failed };
   }
@@ -79,6 +95,7 @@ export class BrowserLauncher {
       const context = await chromium.launchPersistentContext(profile.userDataDir, {
         headless: this.#headless,
         channel: this.#channel,
+        locale: this.#language,
         proxy: parseProxy(profile.proxy) ?? undefined,
         ...toContextOptions(profile.fingerprint_config),
         // Quem trata o encerramento é o index.js, que fecha tudo com calma.
@@ -90,6 +107,7 @@ export class BrowserLauncher {
       entry.status = 'open';
       entry.openedAt = new Date().toISOString();
       this.#watch(profile.id, entry);
+      logger.info('Navegador aberto', { profileId: profile.id, name: profile.name });
     } catch (error) {
       this.#release(profile.id, entry);
       throw new BrowserLaunchError(
@@ -111,7 +129,7 @@ export class BrowserLauncher {
         if (entry.status !== 'open' || context.pages().length > 0) return;
         this.close(profileId).catch((error) => {
           // Se já fechou sozinho nesse meio tempo, não há nada a fazer.
-          if (error.code !== 'PROFILE_NOT_OPEN') console.error(`Falha ao fechar ${profileId}:`, error);
+          if (error.code !== 'PROFILE_NOT_OPEN') logger.error(`Falha ao fechar o navegador ${profileId}`, error);
         });
       }, LAST_PAGE_GRACE_MS);
     };
@@ -122,6 +140,9 @@ export class BrowserLauncher {
 
   /** Só remove se ainda for a mesma abertura (o perfil pode ter sido reaberto). */
   #release(profileId, entry) {
-    if (this.#open.get(profileId) === entry) this.#open.delete(profileId);
+    if (this.#open.get(profileId) !== entry) return;
+    this.#open.delete(profileId);
+    // Em "opening" ele nem chegou a abrir: esse caso já sai no log como erro.
+    if (entry.status !== 'opening') logger.info('Navegador fechado', { profileId });
   }
 }

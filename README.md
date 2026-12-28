@@ -19,15 +19,16 @@ As configurações opcionais estão em `.env.example` (copie para `.env`).
 src/
   index.js              liga o servidor e encerra tudo com calma (Ctrl+C)
   server.js             monta as peças; o Electron pode chamar startServer() direto
-  config.js             lê as variáveis de ambiente
+  config.js             configuração central (lê as variáveis de ambiente)
   db/                   schema.sql e abertura do SQLite
   core/
-    ProfileManager.js   criar, listar, alterar e apagar perfis
+    ProfileManager.js   criar, listar, alterar, apagar, exportar e importar perfis
     BrowserLauncher.js  abrir e fechar navegadores, limite de abertos
     fingerprint.js      user-agent e viewport (a versão avançada entra aqui)
   api/                  rotas, segurança e tratamento de erros
-  utils/                leitura de proxy e tipos de erro
+  utils/                logger, validação e leitura de proxy, tipos de erro
 test/
+logs/                   criada ao rodar: app.log (fora do git)
 data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do git)
 ```
 
@@ -35,6 +36,8 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 
 | Rota | O que faz |
 |---|---|
+| `GET /health` | diz se a API está no ar |
+| `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
 | `POST /profiles` | cria (`name` obrigatório; `proxy`, `fingerprint_config`, `tags`, `notes` opcionais) |
 | `GET /profiles` | lista todos |
 | `GET /profiles/:id` | busca um |
@@ -57,6 +60,7 @@ Erros vêm como `{ "error": { "code", "message" } }`.
 - **Não é antidetect ainda.** Os sites conseguem perceber que o navegador é automatizado (`navigator.webdriver`).
 - **WebRTC pode revelar o IP real** mesmo com proxy. Tratar isso junto com o fingerprint avançado.
 - **Senhas de proxy ficam em texto puro** no banco e nas respostas da API. Não compartilhe a pasta `data/`.
+- **A exportação leva a senha do proxy, mas não leva cookies nem logins.** O perfil importado começa deslogado.
 - **A API só aceita esta máquina** e recusa chamadas vindas de sites. Para uma interface web, libere a origem em `ALLOWED_ORIGINS`.
 - **Proxy só HTTP** por enquanto (o formato `ip:porta` não informa o tipo).
 - **No Electron**, o `better-sqlite3` precisa ser recompilado para a versão dele (`@electron/rebuild`).
