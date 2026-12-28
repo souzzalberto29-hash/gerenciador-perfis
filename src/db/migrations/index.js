@@ -1,0 +1,12 @@
+import fs from 'node:fs';
+import * as proxies from './002-proxies.js';
+
+/**
+ * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
+ * Uma migração publicada nunca muda: para alterar o banco, acrescente outra no fim.
+ */
+export const MIGRATIONS = [
+  // Bancos anteriores às migrações estão na versão 0 e já têm esta tabela (por isso o IF NOT EXISTS).
+  (db) => db.exec(fs.readFileSync(new URL('./001-profiles.sql', import.meta.url), 'utf8')),
+  proxies.up,
+];

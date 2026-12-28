@@ -3,6 +3,8 @@ import { createApp } from './api/app.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
+import { ProxyService } from './proxy/ProxyService.js';
+import { ProxyStore } from './proxy/ProxyStore.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -12,14 +14,18 @@ import { logger } from './utils/logger.js';
 export async function startServer(config) {
   if (config.logPath) logger.setFile(config.logPath);
   const db = openDatabase(config.dbPath);
-  const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath });
+  const proxyStore = new ProxyStore(db);
+  const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore });
   const browserLauncher = new BrowserLauncher({
     maxOpen: config.maxConcurrentBrowsers,
     language: config.defaultLanguage,
     headless: config.headless,
     channel: config.browserChannel,
   });
-  const app = createApp({ profileManager, browserLauncher, allowedOrigins: config.allowedOrigins });
+  const proxyService = new ProxyService({
+    store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
+  });
+  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, allowedOrigins: config.allowedOrigins });
 
   const server = app.listen(config.port, config.host);
   try {
@@ -32,7 +38,7 @@ export async function startServer(config) {
   /** Para de aceitar pedidos, fecha os navegadores e só então fecha o banco. */
   async function stop() {
     const serverClosed = new Promise((resolve) => server.close(resolve));
-    const result = await browserLauncher.closeAll();
+    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop()]);
     server.closeAllConnections();
     await serverClosed;
     db.close();
@@ -40,5 +46,5 @@ export async function startServer(config) {
   }
 
   const url = `http://${config.host}:${server.address().port}`;
-  return { url, profileManager, browserLauncher, stop };
+  return { url, profileManager, browserLauncher, proxyStore, proxyService, stop };
 }

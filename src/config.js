@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isValidLookupUrl } from './proxy/ipLookup.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -31,6 +32,15 @@ function readLanguage(env, key, fallback) {
   }
 }
 
+/** Serviço que diz IP, país e fuso. Vazio = o padrão do ipLookup.js. */
+function readLookupUrl(env, key) {
+  const raw = env[key];
+  if (!raw) return undefined;
+  // Não repete o valor: o endereço pode ter uma chave de acesso.
+  if (!isValidLookupUrl(raw)) throw new Error(`Configuração inválida: ${key} (esperado um endereço https://)`);
+  return raw;
+}
+
 /** Monta a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(PROJECT_ROOT, env.DATA_DIR || 'data');
@@ -44,6 +54,7 @@ export function loadConfig(env = process.env) {
     maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
     // Idioma que os navegadores informam aos sites.
     defaultLanguage: readLanguage(env, 'DEFAULT_LANGUAGE', 'pt-BR'),
+    ipLookupUrl: readLookupUrl(env, 'IP_LOOKUP_URL'),
     headless: env.HEADLESS === 'true',
     browserChannel: env.BROWSER_CHANNEL || undefined,
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),

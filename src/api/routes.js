@@ -1,11 +1,12 @@
 import os from 'node:os';
 import { Router } from 'express';
 import { ConflictError } from '../utils/errors.js';
+import { maskProxy } from '../utils/proxy.js';
 
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ profileManager, browserLauncher }) {
+export function createRoutes({ profileManager, browserLauncher, proxyService }) {
   const router = Router();
   const withStatus = (profile) => ({ ...profile, status: browserLauncher.getStatus(profile.id) });
 
@@ -28,13 +29,15 @@ export function createRoutes({ profileManager, browserLauncher }) {
   });
 
   router.post('/profiles', async (req, res) => {
-    const { name, proxy, fingerprint_config, tags, notes } = req.body ?? {};
-    const profile = await profileManager.createProfile(name, proxy, { fingerprint_config, tags, notes });
+    const { name, proxy, proxy_id, fingerprint_config, tags, notes } = req.body ?? {};
+    const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, notes });
     res.status(201).json(withStatus(profile));
   });
 
+  // Na lista a senha do proxy vem escondida. Devolver o texto escondido num PUT mantém a senha.
   router.get('/profiles', (req, res) => {
-    res.json(profileManager.getAllProfiles().map(withStatus));
+    const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
+    res.json(profileManager.getAllProfiles().map(masked).map(withStatus));
   });
 
   router.get('/profiles/:id', (req, res) => {
@@ -55,7 +58,9 @@ export function createRoutes({ profileManager, browserLauncher }) {
   });
 
   router.post('/profiles/:id/open', async (req, res) => {
-    res.json(await browserLauncher.open(profileManager.getProfileById(req.params.id)));
+    const profile = profileManager.getProfileById(req.params.id);
+    proxyService.beforeOpen(profile);
+    res.json(await browserLauncher.open(profile));
   });
 
   router.post('/profiles/:id/close', async (req, res) => {
