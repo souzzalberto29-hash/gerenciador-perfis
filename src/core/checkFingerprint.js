@@ -21,13 +21,15 @@ function readPage() {
   };
 }
 
+/** Tempo para um pacote WebRTC aparecer. Curto demais, um PC lento pareceria seguro. */
+const WEBRTC_WAIT_MS = 8000;
+
 /** Roda na página: tenta descobrir o IP por WebRTC, como um site faria. */
-async function gatherWebRtc(stunPort) {
+async function startWebRtc(stunPort) {
   const pc = new RTCPeerConnection({ iceServers: [{ urls: `stun:127.0.0.1:${stunPort}` }] });
   pc.createDataChannel('x');
   await pc.setLocalDescription(await pc.createOffer());
-  await new Promise((resolve) => setTimeout(resolve, 2000));
-  pc.close();
+  return pc;
 }
 
 /**
@@ -36,13 +38,15 @@ async function gatherWebRtc(stunPort) {
  */
 export async function webRtcBypassesProxy(page) {
   const socket = dgram.createSocket('udp4');
-  let packets = 0;
-  socket.on('message', () => { packets += 1; });
   socket.bind(0, '127.0.0.1');
   await once(socket, 'listening');
   try {
-    await page.evaluate(gatherWebRtc, socket.address().port);
-    return packets > 0;
+    const packet = once(socket, 'message', { signal: AbortSignal.timeout(WEBRTC_WAIT_MS) })
+      .then(() => true, () => false);
+    const connection = await page.evaluateHandle(startWebRtc, socket.address().port);
+    const leaked = await packet; // responde assim que o primeiro pacote chega
+    await connection.evaluate((pc) => pc.close());
+    return leaked;
   } finally {
     socket.close();
   }
