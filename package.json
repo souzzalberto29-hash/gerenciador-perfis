@@ -1,0 +1,24 @@
+{
+  "name": "gerenciador-perfis",
+  "version": "0.1.0",
+  "description": "Gerenciador de perfis de navegador isolados (core + API local)",
+  "private": true,
+  "type": "module",
+  "main": "src/index.js",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.js",
+    "dev": "node --watch src/index.js",
+    "setup": "playwright install chromium",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "playwright": "^1.66.1",
+    "uuid": "^14.0.3"
+  }
+}

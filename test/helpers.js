@@ -1,0 +1,33 @@
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { startServer } from '../src/server.js';
+
+/** Sobe o backend de verdade numa pasta temporária e porta livre. */
+export async function startTestBackend(t, overrides = {}) {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'perfis-test-'));
+  const backend = await startServer({
+    host: '127.0.0.1',
+    port: 0,
+    dbPath: path.join(dir, 'profiles.db'),
+    profilesDir: path.join(dir, 'profiles'),
+    maxOpenBrowsers: 10,
+    headless: true,
+    allowedOrigins: [],
+    ...overrides,
+  });
+  t.after(async () => {
+    await backend.stop();
+    await fs.rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  });
+
+  const api = async (method, route, body, headers = {}) => {
+    const res = await fetch(backend.url + route, {
+      method,
+      headers: { ...(body === undefined ? {} : { 'content-type': 'application/json' }), ...headers },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    return { status: res.status, body: await res.json() };
+  };
+  return { ...backend, api, dir };
+}

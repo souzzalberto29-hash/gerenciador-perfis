@@ -1,0 +1,5 @@
+node_modules/
+# Perfis (cookies, logins) e banco: nunca versionar
+data/
+.env
+*.log
