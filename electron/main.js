@@ -18,8 +18,8 @@ async function stopBackend() {
 
 function createWindow(url) {
   mainWindow = new BrowserWindow({
-    width: 1180,
-    height: 760,
+    width: 1320,
+    height: 820,
     minWidth: 560,
     minHeight: 420,
     title: `Gerenciador de Perfis ${app.getVersion()}`,

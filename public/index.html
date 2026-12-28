@@ -8,48 +8,116 @@
   <script type="module" src="app.js"></script>
 </head>
 <body>
-  <header>
-    <h1>Gerenciador</h1>
+  <aside>
+    <h1><svg class="icon" aria-hidden="true"><use href="icons.svg#logo"/></svg><span>Gerenciador</span></h1>
+    <button id="new" type="button" class="primary big" title="Novo perfil"><span class="plus" aria-hidden="true">+</span> <span>Novo perfil</span></button>
     <nav aria-label="Telas">
-      <button type="button" data-view="profiles" aria-pressed="true">Perfis</button>
-      <button type="button" data-view="proxies" aria-pressed="false">Proxies</button>
+      <button type="button" data-view="profiles" aria-pressed="true" title="Perfis"><svg class="icon" aria-hidden="true"><use href="icons.svg#window"/></svg><span>Perfis</span></button>
+      <button type="button" data-view="proxies" aria-pressed="false" title="Proxies"><svg class="icon" aria-hidden="true"><use href="icons.svg#globe"/></svg><span>Proxies</span></button>
     </nav>
-    <p id="summary" class="summary" role="status" data-screen="profiles">Carregando...</p>
-    <p id="proxy-summary" class="summary" role="status" data-screen="proxies" hidden></p>
-    <div class="actions" data-screen="profiles">
-      <button id="close-all" type="button">Fechar todos</button>
-      <button id="new" type="button" class="primary">Novo perfil</button>
-    </div>
-    <div class="actions" data-screen="proxies" hidden>
-      <button id="test-all" type="button">Testar todos</button>
-      <button id="new-proxy" type="button">Novo proxy</button>
-      <button id="import" type="button" class="primary">Importar lista</button>
-    </div>
-  </header>
+    <dl class="usage">
+      <div><dt>Perfis</dt><dd id="total">-</dd></div>
+      <div><dt>Abertos agora</dt><dd id="summary">-</dd></div>
+      <div><dt>Memória do PC</dt><dd id="memory">-</dd></div>
+    </dl>
+  </aside>
 
   <main data-screen="profiles">
-    <input id="search" class="search" type="search" placeholder="Buscar por nome ou tag" aria-label="Buscar por nome ou tag">
+    <div class="tabs">
+      <button type="button" data-tab="profiles" aria-pressed="true">Perfis</button>
+      <button type="button" data-tab="groups" aria-pressed="false">Grupos</button>
+      <button type="button" data-tab="tags" aria-pressed="false">Tags</button>
+    </div>
     <p id="message" class="error" role="alert" hidden></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Nome</th><th>Proxy</th><th>Tags</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead>
-        <tbody id="rows"></tbody>
-      </table>
-      <p id="empty" class="empty" hidden></p>
+
+    <div class="panel" data-panel="profiles">
+      <div class="filters">
+        <select id="group-filter" aria-label="Filtrar por grupo"></select>
+        <div class="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg><input id="search" type="search" placeholder="Buscar por nome, número, tag ou IP" aria-label="Buscar por nome, número, tag ou IP"></div>
+        <button id="clear-tag" type="button" hidden></button>
+      </div>
+      <div class="toolbar">
+        <button id="bulk-open" type="button" class="primary"><svg class="icon" aria-hidden="true"><use href="icons.svg#play"/></svg> Abrir</button>
+        <button id="bulk-close" type="button" class="square" title="Fechar selecionados" aria-label="Fechar selecionados"><svg class="icon" aria-hidden="true"><use href="icons.svg#close"/></svg></button>
+        <button id="bulk-group" type="button" class="square" title="Mudar de grupo" aria-label="Mudar de grupo"><svg class="icon" aria-hidden="true"><use href="icons.svg#folder"/></svg></button>
+        <button id="bulk-delete" type="button" class="square" title="Apagar selecionados" aria-label="Apagar selecionados"><svg class="icon" aria-hidden="true"><use href="icons.svg#trash"/></svg></button>
+        <span id="selected" class="muted" role="status"></span>
+        <button id="close-all" type="button" class="end">Fechar todos</button>
+        <button id="reload" type="button" class="square" title="Atualizar" aria-label="Atualizar"><svg class="icon" aria-hidden="true"><use href="icons.svg#refresh"/></svg></button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr>
+            <th class="pick"><input id="select-all" type="checkbox" aria-label="Selecionar todos desta página"></th>
+            <th>Nº</th><th>ID</th><th>Grupo</th><th>Nome</th><th>Último IP</th><th>Última abertura</th><th>Situação</th><th class="operation">Operação</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" class="empty" hidden></p>
+      </div>
+      <div class="pager">
+        <span id="found"></span>
+        <button id="previous" type="button" class="square" aria-label="Página anterior"><svg class="icon" aria-hidden="true"><use href="icons.svg#left"/></svg></button>
+        <span id="page"></span>
+        <button id="next" type="button" class="square" aria-label="Próxima página"><svg class="icon" aria-hidden="true"><use href="icons.svg#right"/></svg></button>
+        <select id="page-size" aria-label="Perfis por página"><option value="20">20 por página</option><option value="50" selected>50 por página</option><option value="100">100 por página</option></select>
+      </div>
+    </div>
+
+    <div class="panel" data-panel="summary" hidden>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th id="summary-kind"></th><th>Perfis</th><th>Abertos</th><th class="operation">Operação</th></tr></thead>
+          <tbody id="summary-rows"></tbody>
+        </table>
+        <p id="summary-empty" class="empty" hidden></p>
+      </div>
     </div>
   </main>
 
   <main data-screen="proxies" hidden>
-    <input id="proxy-search" class="search" type="search" placeholder="Filtrar por apelido, endereço, IP ou país" aria-label="Filtrar proxies">
+    <div class="tabs"><h2>Proxies</h2></div>
     <p id="proxy-message" class="error" role="alert" hidden></p>
-    <div class="table-wrap">
-      <table>
-        <thead><tr><th>Endereço</th><th>Saída</th><th>Último teste</th><th>Perfis e alertas</th><th><span class="sr-only">Ações</span></th></tr></thead>
-        <tbody id="proxy-rows"></tbody>
-      </table>
-      <p id="proxy-empty" class="empty" hidden></p>
+    <div class="panel">
+      <div class="filters">
+        <div class="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg><input id="proxy-search" type="search" placeholder="Filtrar por apelido, endereço, IP ou país" aria-label="Filtrar proxies"></div>
+      </div>
+      <div class="toolbar">
+        <button id="import" type="button" class="primary">Importar lista</button>
+        <button id="new-proxy" type="button">Novo proxy</button>
+        <button id="test-all" type="button">Testar todos</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Endereço</th><th>Saída</th><th>Último teste</th><th>Perfis e alertas</th><th class="operation">Operação</th></tr></thead>
+          <tbody id="proxy-rows"></tbody>
+        </table>
+        <p id="proxy-empty" class="empty" hidden></p>
+      </div>
+      <div class="pager"><span id="proxy-summary" role="status"></span></div>
     </div>
   </main>
+
+  <div id="row-menu" class="menu" popover>
+    <button type="button" data-action="edit">Editar</button>
+    <button type="button" data-action="delete" class="danger">Apagar</button>
+  </div>
+  <datalist id="group-names"></datalist>
+
+  <dialog id="group-editor" aria-labelledby="group-title">
+    <form id="group-form">
+      <h2 id="group-title">Mudar de grupo</h2>
+      <label>Novo grupo
+        <input name="group_name" list="group-names" autocomplete="off">
+        <small>Escolha um grupo ou digite um nome novo. Vazio = sem grupo.</small>
+      </label>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
 
   <dialog id="editor" aria-labelledby="editor-title">
     <form id="form">
@@ -62,7 +130,10 @@
         <input name="proxy" autocomplete="off" spellcheck="false" placeholder="ip:porta:usuario:senha">
         <small>Para SOCKS5, comece com socks5://. Vazio = sem proxy. Um novo entra na lista sozinho.</small>
       </label>
-      <label>Tags <input name="tags" autocomplete="off" placeholder="separadas por vírgula"></label>
+      <div class="pair">
+        <label>Grupo <input name="group_name" list="group-names" autocomplete="off" placeholder="opcional"></label>
+        <label>Tags <input name="tags" autocomplete="off" placeholder="separadas por vírgula"></label>
+      </div>
       <label>Anotações <textarea name="notes" rows="3"></textarea></label>
       <p id="form-error" class="error" role="alert" hidden></p>
       <div class="actions">

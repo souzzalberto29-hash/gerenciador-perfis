@@ -47,7 +47,12 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
   assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length);
 
   const store = new ProxyStore(db);
-  const migrated = db.prepare('SELECT * FROM profiles').all().map(({ proxy_id: id, ...row }) => ({ ...row, proxy: id && store.getText(id) }));
+  const migrated = db.prepare('SELECT * FROM profiles').all()
+    .map(({ proxy_id: id, number, group_name: group, last_opened_at: opened, ...row }) => {
+      assert.deepEqual([group, opened], ['', null]);
+      assert.equal(row.id, `id${number - 1}`); // numerados na ordem de criação
+      return { ...row, proxy: id && store.getText(id) };
+    });
   const expected = old.rows.map((row) => ({ ...row, proxy: row.proxy && row.proxy.replace('Gate.Site.com', 'gate.site.com') }));
   assert.deepEqual(migrated, expected);
   assert.equal(store.list().length, 4); // o repetido virou um só; a mesma conta com outra senha, não

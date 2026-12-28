@@ -55,7 +55,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 |---|---|
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
-| `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `notes` opcionais) |
+| `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um |
 | `PUT /profiles/:id` | altera só os campos enviados |

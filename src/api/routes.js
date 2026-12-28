@@ -29,8 +29,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   });
 
   router.post('/profiles', async (req, res) => {
-    const { name, proxy, proxy_id, fingerprint_config, tags, notes } = req.body ?? {};
-    const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, notes });
+    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = req.body ?? {};
+    const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, group_name, notes });
     res.status(201).json(withStatus(profile));
   });
 
@@ -60,7 +60,9 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   router.post('/profiles/:id/open', async (req, res) => {
     const profile = profileManager.getProfileById(req.params.id);
     proxyService.beforeOpen(profile);
-    res.json(await browserLauncher.open(profile));
+    const opened = await browserLauncher.open(profile);
+    profileManager.recordOpened(profile.id);
+    res.json(opened);
   });
 
   router.post('/profiles/:id/close', async (req, res) => {

@@ -20,7 +20,7 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
 
   const browser = await chromium.launch();
   t.after(() => browser.close());
-  const page = await browser.newPage({ viewport: { width: 1180, height: 760 } });
+  const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
   page.setDefaultTimeout(10000);
   const problems = [];
   page.on('pageerror', (error) => problems.push(error.message));
@@ -77,19 +77,23 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   // Na tela de perfis: a senha continua certa ao salvar, e dá para escolher outro da lista.
   await page.getByRole('navigation').getByRole('button', { name: 'Perfis' }).click();
   const shop = page.locator('#rows tr').filter({ hasText: 'Loja' });
-  await click('Editar', shop);
+  const editShop = async () => {
+    await click('Mais opções', shop);
+    await click('Editar', page.locator('#row-menu'));
+  };
+  await editShop();
   await page.getByLabel('Anotações').fill('x');
   await click('Salvar');
   await page.locator('#editor').waitFor({ state: 'hidden' });
   const profile = () => profileManager.getAllProfiles().find((p) => p.name === 'Loja');
   assert.deepEqual([profile().notes, profile().proxy], ['x', fake.text]);
-  await click('Editar', shop);
+  await editShop();
   await page.getByLabel('Escolher da lista').selectOption({ label: '127.0.0.1:9' });
   await shot('perfil-editar');
   await click('Salvar');
   await shop.getByText('127.0.0.1:9', { exact: true }).waitFor();
 
-  await click('Editar', shop);
+  await editShop();
   await page.locator('#form [name="proxy"]').fill('');
   await click('Salvar');
   await shop.getByText('Sem proxy').waitFor();

@@ -17,6 +17,11 @@ function normalizeProxy(proxy) {
   return parseProxy(proxy) ? proxy.trim() : null;
 }
 
+function normalizeGroup(group) {
+  if (typeof group !== 'string') throw new ValidationError('group_name deve ser texto');
+  return group.trim();
+}
+
 function normalizeNotes(notes) {
   if (typeof notes !== 'string') throw new ValidationError('notes deve ser texto');
   return notes;
@@ -38,6 +43,12 @@ function readImportData(jsonData) {
   return data;
 }
 
+/** O IP e o país vêm do último teste do proxy do perfil. */
+const SELECT = `
+  SELECT profiles.*, proxies.last_ip, proxies.last_country
+  FROM profiles LEFT JOIN proxies ON proxies.id = profiles.proxy_id
+`;
+
 /** Cria, lê, altera e apaga perfis: a linha no banco e a pasta isolada de cada um. */
 export class ProfileManager {
   #db;
@@ -52,19 +63,21 @@ export class ProfileManager {
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, name, proxy_id, userDataDir, fingerprint_config, tags, notes, created_at, updated_at)
+          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, created_at, updated_at)
         VALUES
-          (@id, @name, @proxy_id, @userDataDir, @fingerprint_config, @tags, @notes, @created_at, @updated_at)
+          (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
+           @fingerprint_config, @tags, @group_name, @notes, @created_at, @updated_at)
       `),
-      all: db.prepare('SELECT * FROM profiles ORDER BY created_at DESC, rowid DESC'),
+      all: db.prepare(`${SELECT} ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
       count: db.prepare('SELECT COUNT(*) FROM profiles').pluck(),
-      byId: db.prepare('SELECT * FROM profiles WHERE id = ?'),
+      byId: db.prepare(`${SELECT} WHERE profiles.id = ?`),
       update: db.prepare(`
         UPDATE profiles
         SET name = @name, proxy_id = @proxy_id, fingerprint_config = @fingerprint_config,
-            tags = @tags, notes = @notes, updated_at = @updated_at
+            tags = @tags, group_name = @group_name, notes = @notes, updated_at = @updated_at
         WHERE id = @id
       `),
+      opened: db.prepare('UPDATE profiles SET last_opened_at = ? WHERE id = ?'),
       delete: db.prepare('DELETE FROM profiles WHERE id = ?'),
     };
   }
@@ -72,11 +85,11 @@ export class ProfileManager {
   /**
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
-   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], notes?: string }} options
+   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string }} options
    *   proxy_id usa um proxy já cadastrado, no lugar do texto
    */
   async createProfile(name, proxy = null, options = {}) {
-    const { proxy_id, fingerprint_config = {}, tags = [], notes = '' } = options;
+    const { proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '' } = options;
     const id = uuidv4();
     const now = new Date().toISOString();
     const row = {
@@ -85,6 +98,7 @@ export class ProfileManager {
       userDataDir: id,
       fingerprint_config: JSON.stringify(buildFingerprint(fingerprint_config)),
       tags: JSON.stringify(normalizeTags(tags)),
+      group_name: normalizeGroup(group_name),
       notes: normalizeNotes(notes),
       created_at: now,
       updated_at: now,
@@ -120,14 +134,14 @@ export class ProfileManager {
   }
 
   /**
-   * Altera só os campos enviados: name, proxy ou proxy_id, fingerprint_config, tags, notes.
+   * Altera só os campos enviados: name, proxy ou proxy_id, fingerprint_config, tags, group_name, notes.
    * Em fingerprint_config, o que não for enviado mantém o valor atual.
    */
   updateProfile(id, data) {
     const current = this.getProfileById(id);
-    const { name, proxy, proxy_id, fingerprint_config, tags, notes } = data ?? {};
-    if ([name, proxy, proxy_id, fingerprint_config, tags, notes].every((value) => value === undefined)) {
-      throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags ou notes');
+    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = data ?? {};
+    if ([name, proxy, proxy_id, fingerprint_config, tags, group_name, notes].every((value) => value === undefined)) {
+      throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags, group_name ou notes');
     }
 
     const findProxyId = this.#proxyChoice({ proxy, proxy_id }, current);
@@ -136,12 +150,17 @@ export class ProfileManager {
       name: name === undefined ? current.name : normalizeName(name),
       fingerprint_config: JSON.stringify(buildFingerprint(fingerprint_config, current.fingerprint_config)),
       tags: JSON.stringify(tags === undefined ? current.tags : normalizeTags(tags)),
+      group_name: group_name === undefined ? current.group_name : normalizeGroup(group_name),
       notes: notes === undefined ? current.notes : normalizeNotes(notes),
       updated_at: new Date().toISOString(),
     };
     this.#db.transaction(() => this.#statements.update.run({ ...row, proxy_id: findProxyId() }))();
     logger.info('Perfil alterado', { id });
     return this.getProfileById(id);
+  }
+
+  recordOpened(id) {
+    this.#statements.opened.run(new Date().toISOString(), id);
   }
 
   /**
@@ -185,8 +204,8 @@ export class ProfileManager {
    * O novo perfil recebe id, pasta e datas próprios; os do JSON são ignorados.
    */
   async importProfile(jsonData) {
-    const { name, proxy, fingerprint_config, tags, notes } = readImportData(jsonData);
-    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, notes });
+    const { name, proxy, fingerprint_config, tags, group_name, notes } = readImportData(jsonData);
+    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes });
     logger.info('Perfil importado', { id: profile.id });
     return profile;
   }

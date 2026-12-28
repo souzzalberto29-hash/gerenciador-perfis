@@ -29,6 +29,19 @@ export function cell(text, className) {
   return td;
 }
 
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Desenho do icons.svg. É decorativo: quem dá o nome é o texto ou o aria-label do botão. */
+export function icon(name) {
+  const svg = document.createElementNS(SVG, 'svg');
+  svg.setAttribute('class', 'icon');
+  svg.setAttribute('aria-hidden', 'true');
+  const use = document.createElementNS(SVG, 'use');
+  use.setAttribute('href', `icons.svg#${name}`);
+  svg.append(use);
+  return svg;
+}
+
 export function button(label, action, { disabled = false, className = '' } = {}) {
   const el = document.createElement('button');
   Object.assign(el, { type: 'button', textContent: label, disabled, className });
@@ -47,7 +60,7 @@ export function actionsCell(...buttons) {
 
 /** Redesenhar troca os botões: devolve o foco para quem usa teclado. */
 export function replaceRows(tbody, rows) {
-  const focused = tbody.contains(document.activeElement) ? document.activeElement.closest('button') : null;
+  const focused = tbody.contains(document.activeElement) ? document.activeElement.closest('[data-action]') : null;
   const key = focused && [focused.closest('tr').dataset.id, focused.dataset.action];
   tbody.replaceChildren(...rows);
   if (key) tbody.querySelector(`tr[data-id="${key[0]}"] [data-action="${key[1]}"]`)?.focus();
