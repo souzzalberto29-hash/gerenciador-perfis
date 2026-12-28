@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gerenciador de perfis</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Perfis</h1>
+    <p id="summary" role="status">Carregando...</p>
+    <div class="actions">
+      <button id="close-all" type="button">Fechar todos</button>
+      <button id="new" type="button" class="primary">Novo perfil</button>
+    </div>
+  </header>
+
+  <main>
+    <input id="search" type="search" placeholder="Buscar por nome ou tag" aria-label="Buscar por nome ou tag">
+    <p id="message" role="alert" hidden></p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>Nome</th><th>Proxy</th><th>Tags</th><th>Situação</th><th><span class="sr-only">Ações</span></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <p id="empty" hidden></p>
+    </div>
+  </main>
+
+  <dialog id="editor" aria-labelledby="editor-title">
+    <form id="form">
+      <h2 id="editor-title">Novo perfil</h2>
+      <label>Nome <input name="name" required autocomplete="off"></label>
+      <label>Proxy
+        <input name="proxy" autocomplete="off" spellcheck="false" placeholder="ip:porta:usuario:senha">
+        <small>Para SOCKS5, comece com socks5://. Vazio = sem proxy.</small>
+      </label>
+      <label>Tags <input name="tags" autocomplete="off" placeholder="separadas por vírgula"></label>
+      <label>Anotações <textarea name="notes" rows="3"></textarea></label>
+      <p id="form-error" role="alert" hidden></p>
+      <div class="actions">
+        <button id="cancel" type="button">Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>

@@ -3,6 +3,16 @@ import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { parseProxy } from '../utils/proxy.js';
 import { toContextOptions } from './fingerprint.js';
+import { openProxyBridge } from './proxyBridge.js';
+
+/**
+ * Sem isto, uma chamada WebRTC sai direto pela internet e revela o IP real.
+ * A mesma trava tem nomes diferentes no Chromium com janela e no sem janela.
+ */
+const WEBRTC_ONLY_VIA_PROXY = [
+  '--webrtc-ip-handling-policy=disable_non_proxied_udp',
+  '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
+];
 
 /** Tempo para confirmar que a última aba fechou mesmo (e não foi só trocada por outra). */
 const LAST_PAGE_GRACE_MS = 500;
@@ -13,7 +23,7 @@ export class BrowserLauncher {
   #headless;
   #channel;
   #language;
-  /** profileId -> { status, openedAt, context, ready } */
+  /** profileId -> { status, openedAt, context, ready, bridge } */
   #open = new Map();
 
   constructor({ maxOpen = 10, headless = false, channel, language } = {}) {
@@ -41,6 +51,13 @@ export class BrowserLauncher {
     return this.#open.get(profileId)?.status ?? 'closed';
   }
 
+  /** Contexto do Playwright de um perfil aberto (para automações e verificações). */
+  getContext(profileId) {
+    const context = this.#open.get(profileId)?.context;
+    if (!context) throw new ConflictError('Este perfil não está aberto', 'PROFILE_NOT_OPEN');
+    return context;
+  }
+
   /** Abre o navegador do perfil. Recebe o perfil como o ProfileManager devolve. */
   async open(profile) {
     if (this.#open.has(profile.id)) {
@@ -55,7 +72,7 @@ export class BrowserLauncher {
 
     // A vaga é reservada antes de qualquer await. Assim, vários pedidos
     // simultâneos não conseguem passar do limite nem abrir o mesmo perfil duas vezes.
-    const entry = { status: 'opening', openedAt: null, context: null, ready: null };
+    const entry = { status: 'opening', openedAt: null, context: null, ready: null, bridge: null };
     this.#open.set(profile.id, entry);
     logger.debug('Abrindo navegador', { profileId: profile.id });
     entry.ready = this.#launch(profile, entry);
@@ -92,11 +109,15 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
+      entry.bridge = await openProxyBridge(parseProxy(profile.proxy));
+      const { proxy } = entry.bridge;
       const context = await chromium.launchPersistentContext(profile.userDataDir, {
         headless: this.#headless,
         channel: this.#channel,
         locale: this.#language,
-        proxy: parseProxy(profile.proxy) ?? undefined,
+        proxy,
+        // Sem proxy não há IP a esconder, e a trava pioraria chamadas de vídeo.
+        args: proxy ? WEBRTC_ONLY_VIA_PROXY : [],
         ...toContextOptions(profile.fingerprint_config),
         // Quem trata o encerramento é o index.js, que fecha tudo com calma.
         handleSIGINT: false,
@@ -142,6 +163,7 @@ export class BrowserLauncher {
   #release(profileId, entry) {
     if (this.#open.get(profileId) !== entry) return;
     this.#open.delete(profileId);
+    entry.bridge?.close().catch((error) => logger.error(`Falha ao fechar a ponte de proxy de ${profileId}`, error));
     // Em "opening" ele nem chegou a abrir: esse caso já sai no log como erro.
     if (entry.status !== 'opening') logger.info('Navegador fechado', { profileId });
   }

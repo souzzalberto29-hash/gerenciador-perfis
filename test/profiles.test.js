@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import http from 'node:http';
 import test from 'node:test';
+import { DEFAULT_FINGERPRINT } from '../src/core/fingerprint.js';
 import { parseProxy } from '../src/utils/proxy.js';
 import { startTestBackend } from './helpers.js';
 
@@ -12,7 +13,12 @@ test('parseProxy aceita os dois formatos e recusa o resto', () => {
   assert.deepEqual(parseProxy('1.2.3.4:8080:user:pa:ss'), {
     server: 'http://1.2.3.4:8080', username: 'user', password: 'pa:ss',
   });
-  for (const bad of ['1.2.3.4', '1.2.3.4:0', '1.2.3.4:99999', '1.2.3.4:80:user', '1.2.3.4:80::x', ':80', 'a b:80', 123]) {
+  assert.deepEqual(parseProxy('socks5://1.2.3.4:1080'), { server: 'socks5://1.2.3.4:1080' });
+  assert.deepEqual(parseProxy(' SOCKS5://1.2.3.4:1080:user:pa:ss'), {
+    server: 'socks5://1.2.3.4:1080', username: 'user', password: 'pa:ss',
+  });
+  assert.deepEqual(parseProxy('http://1.2.3.4:80'), { server: 'http://1.2.3.4:80' });
+  for (const bad of ['ftp://1.2.3.4:80', 'socks5://', '1.2.3.4', '1.2.3.4:0', '1.2.3.4:99999', '1.2.3.4:80:user', '1.2.3.4:80::x', ':80', 'a b:80', 123]) {
     assert.throws(() => parseProxy(bad), { code: 'VALIDATION_ERROR' }, String(bad));
   }
 });
@@ -34,7 +40,7 @@ test('criar, listar, buscar, alterar e apagar', async (t) => {
   const updated = await api('PUT', `/profiles/${id}`, { proxy: null, fingerprint_config: { userAgent: 'UA' } });
   assert.equal(updated.body.proxy, null);
   assert.equal(updated.body.name, 'Loja 1');
-  assert.deepEqual(updated.body.fingerprint_config, { userAgent: 'UA', viewport: { width: 1280, height: 720 } });
+  assert.deepEqual(updated.body.fingerprint_config, { ...DEFAULT_FINGERPRINT, userAgent: 'UA' });
   assert.deepEqual((await api('GET', `/profiles/${id}`)).body, updated.body);
 
   assert.deepEqual((await api('DELETE', `/profiles/${id}`)).body, { id, folderRemoved: true });
@@ -66,6 +72,10 @@ test('sites não conseguem usar a API; origem liberada consegue', async (t) => {
   const { api, url } = await startTestBackend(t, { allowedOrigins: ['http://localhost:5173'] });
   assert.equal((await api('POST', '/browsers/close-all', undefined, { origin: 'https://site.com' })).status, 403);
   assert.equal((await api('GET', '/profiles', undefined, { origin: 'http://localhost:5173' })).status, 200);
+
+  // A página da própria API passa; outra porta da mesma máquina, não.
+  assert.equal((await api('POST', '/browsers/close-all', undefined, { origin: url })).status, 200);
+  assert.equal((await api('GET', '/profiles', undefined, { origin: 'http://127.0.0.1:1' })).status, 403);
 
   // DNS rebinding: o domínio do site aponta para 127.0.0.1, mas o Host denuncia.
   const status = await new Promise((resolve, reject) => {

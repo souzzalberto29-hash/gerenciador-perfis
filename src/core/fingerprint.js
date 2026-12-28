@@ -7,8 +7,8 @@ import { ValidationError } from '../utils/errors.js';
 
 export const DEFAULT_FINGERPRINT = Object.freeze({
   userAgent: null, // null = usa o do Chromium real
-  viewport: Object.freeze({ width: 1366, height: 768 }),
-  locale: 'pt-BR',
+  viewport: Object.freeze({ width: 1366, height: 768 }), // null = acompanha a janela
+  locale: null, // null = usa o idioma da configuração (DEFAULT_LANGUAGE)
   timezoneId: 'America/Sao_Paulo',
   platform: 'Win32',
   vendor: 'Google Inc.',
@@ -49,7 +49,7 @@ export function buildFingerprint(changes = {}, base = DEFAULT_FINGERPRINT) {
   return {
     userAgent: merged.userAgent,
     viewport: merged.viewport ? { width: merged.viewport.width, height: merged.viewport.height } : null,
-    locale: merged.locale || 'pt-BR',
+    locale: merged.locale || null,
     timezoneId: merged.timezoneId || 'America/Sao_Paulo',
     platform: merged.platform || 'Win32',
     vendor: merged.vendor || 'Google Inc.',
@@ -65,16 +65,20 @@ export function buildFingerprint(changes = {}, base = DEFAULT_FINGERPRINT) {
 /** Traduz o fingerprint salvo para as opções de contexto do Playwright. */
 export function toContextOptions(fp) {
   const options = {
-    locale: fp.locale,
     timezoneId: fp.timezoneId,
-    deviceScaleFactor: fp.deviceScaleFactor,
-    isMobile: fp.isMobile,
     hasTouch: fp.hasTouch,
     colorScheme: fp.colorScheme,
   };
 
   if (fp.userAgent) options.userAgent = fp.userAgent;
-  if (fp.viewport) options.viewport = fp.viewport;
+  if (fp.locale) options.locale = fp.locale;
+
+  options.viewport = fp.viewport;
+  if (fp.viewport) {
+    // O Playwright só aceita estes dois junto com um viewport fixo.
+    options.deviceScaleFactor = fp.deviceScaleFactor;
+    options.isMobile = fp.isMobile;
+  }
 
   return options;
 }
@@ -92,8 +96,9 @@ export function getInitScript(fp) {
     Object.defineProperty(navigator, 'platform', { get: () => '${fp.platform}' });
 
     // Languages
+    ${fp.locale ? `
     Object.defineProperty(navigator, 'languages', { get: () => ['${fp.locale}', 'en-US', 'en'] });
-    Object.defineProperty(navigator, 'language', { get: () => '${fp.locale}' });
+    Object.defineProperty(navigator, 'language', { get: () => '${fp.locale}' });` : ''}
 
     // Vendor
     Object.defineProperty(navigator, 'vendor', { get: () => '${fp.vendor}' });

@@ -1,7 +1,14 @@
+import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+
+/** Carrega o .env da raiz do projeto, se existir. */
+export function loadEnvFile() {
+  const envFile = path.join(PROJECT_ROOT, '.env');
+  if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+}
 
 /** Lê um inteiro do ambiente e falha cedo se o valor não fizer sentido. */
 function readInt(env, key, fallback, min, max) {

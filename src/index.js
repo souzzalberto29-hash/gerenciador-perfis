@@ -1,11 +1,8 @@
-import fs from 'node:fs';
-import { fileURLToPath } from 'node:url';
-import { loadConfig } from './config.js';
+import { loadConfig, loadEnvFile } from './config.js';
 import { startServer } from './server.js';
 import { logger } from './utils/logger.js';
 
-const envFile = fileURLToPath(new URL('../.env', import.meta.url));
-if (fs.existsSync(envFile)) process.loadEnvFile(envFile);
+loadEnvFile();
 
 try {
   const backend = await startServer(loadConfig());

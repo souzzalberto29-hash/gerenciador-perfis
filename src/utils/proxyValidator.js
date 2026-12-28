@@ -7,13 +7,20 @@ function isValidHost(host) {
   return /^[a-zA-Z0-9.-]+$/.test(host);
 }
 
-/** Diz se o proxy está em "ip:porta" ou "ip:porta:user:pass". A senha pode conter ":". */
+/** Separa as partes do texto, sem validar. Sem "socks5://" na frente, é HTTP. */
+export function splitProxy(proxy) {
+  const [, type = 'http', address] = proxy.trim().match(/^(?:(http|socks5):\/\/)?(.*)$/is);
+  const [host, port, username, ...password] = address.split(':');
+  return { type: type.toLowerCase(), host, port, username, password: password.join(':') };
+}
+
+/** Diz se o proxy está em "[tipo://]ip:porta[:user:pass]". A senha pode conter ":". */
 export function isValidProxy(proxy) {
   if (typeof proxy !== 'string') return false;
-  const [host, port, username, ...password] = proxy.trim().split(':');
+  const { host, port, username, password } = splitProxy(proxy);
 
   const validPort = /^\d+$/.test(port ?? '') && Number(port) >= 1 && Number(port) <= 65535;
   // Ou não tem credencial nenhuma, ou tem usuário e senha.
-  const validAuth = username === undefined || (username !== '' && password.join(':') !== '');
+  const validAuth = username === undefined || (username !== '' && password !== '');
   return isValidHost(host) && validPort && validAuth;
 }
