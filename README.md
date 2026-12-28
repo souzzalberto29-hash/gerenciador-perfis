@@ -29,9 +29,11 @@ src/
   index.js              liga o servidor e encerra tudo com calma (Ctrl+C)
   server.js             monta as peças; o Electron pode chamar startServer() direto
   config.js             configuração central (lê as variáveis de ambiente)
-  db/                   schema.sql e abertura do SQLite
+  db/                   abertura do SQLite, cópia de segurança e migrações
+  proxy/                cadastro, importação, teste, alertas e rotação de proxies
+    secrets.js          único lugar que lê e grava senha e link de rotação
   core/
-    proxyBridge.js      ponte local para SOCKS5 com senha
+    proxyBridge.js      pontes locais: SOCKS5 com senha e teste de proxy
     checkFingerprint.js compara o fingerprint salvo com o que a página vê
     ProfileManager.js   criar, listar, alterar, apagar, exportar e importar perfis
     BrowserLauncher.js  abrir e fechar navegadores, limite de abertos
@@ -53,14 +55,21 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 |---|---|
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
-| `POST /profiles` | cria (`name` obrigatório; `proxy`, `fingerprint_config`, `tags`, `notes` opcionais) |
-| `GET /profiles` | lista todos |
+| `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `notes` opcionais) |
+| `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um |
 | `PUT /profiles/:id` | altera só os campos enviados |
 | `DELETE /profiles/:id` | apaga o perfil e a pasta dele (precisa estar fechado) |
 | `POST /profiles/:id/open` | abre o navegador |
 | `POST /profiles/:id/close` | fecha o navegador |
 | `POST /browsers/close-all` | fecha todos |
+| `GET /proxies` e `GET /proxies/:id` | proxies com perfis, último teste e alertas, sem os segredos |
+| `POST /proxies` | cadastra (`proxy` em texto, ou `type`, `host`, `port`, `username`, `password`; mais `name`, `tags`, `rotation_url`) |
+| `PUT /proxies/:id` | altera só os campos enviados, para todos os perfis que usam |
+| `DELETE /proxies/:id` | apaga (não pode estar em uso) |
+| `POST /proxies/import` | cadastra a lista em `text`, um por linha (`default_type` e `tags` opcionais) |
+| `POST /proxies/:id/test` | descobre IP de saída, país, fuso e latência |
+| `POST /proxies/:id/rotate` | pede IP novo pelo link do fornecedor (perfis precisam estar fechados) |
 
 ```bash
 curl -X POST http://127.0.0.1:3777/profiles -H "Content-Type: application/json" \
@@ -73,6 +82,17 @@ Formatos de proxy:
 |---|---|
 | HTTP | `ip:porta` ou `ip:porta:usuario:senha` |
 | SOCKS5 | `socks5://ip:porta` ou `socks5://ip:porta:usuario:senha` |
+
+Na importação também vale `usuario:senha@ip:porta`.
+
+O teste usa o [ipwho.is](https://ipwho.is), que vê o IP do proxy. O plano grátis dá 1000 consultas por dia
+para cada IP de saída. Para trocar, defina `IP_LOOKUP_URL`; as opções comparadas estão em `src/proxy/ipLookup.js`.
+
+## Atualização do banco
+
+Quando uma versão nova muda o banco, ela antes grava uma cópia ao lado dele: `profiles.db.v0-<data>.bak`.
+A cópia contém as senhas dos proxies. Apague quando conferir que está tudo certo.
+Uma versão antiga do programa não abre um banco já atualizado: para voltar, use a cópia.
 
 ## Conferir o fingerprint
 
@@ -106,7 +126,7 @@ npm run release   # publica
 
 - **Não é antidetect ainda.** Os sites conseguem perceber que o navegador é automatizado (`navigator.webdriver`).
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
-- **Senhas de proxy ficam em texto puro** no banco e nas respostas da API. Não compartilhe a pasta `data/`.
+- **Senhas de proxy ficam em texto puro** no banco, nas cópias `.bak` e em `GET /profiles/:id`. As listas e os logs não mostram. Não compartilhe a pasta `data/`.
 - **A exportação leva a senha do proxy, mas não leva cookies nem logins.** O perfil importado começa deslogado.
 - **A API só aceita esta máquina** e recusa chamadas vindas de sites. Para uma interface web, libere a origem em `ALLOWED_ORIGINS`.
 - **O instalador não tem assinatura digital.** O Windows pode mostrar "O Windows protegeu o computador": clique em "Mais informações" e "Executar assim mesmo".

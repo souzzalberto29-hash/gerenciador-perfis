@@ -1,0 +1,239 @@
+import { $, actionsCell, api, button, cell, onSubmit, replaceRows, showError, splitTags } from './ui.js';
+
+/** O servidor testa 4 por vez. Com 3 daqui, sobra conexão para o resto da tela. */
+const TEST_WORKERS = 3;
+const MAX_ROWS = 500;
+
+const form = $('proxy-form');
+const importForm = $('import-form');
+const usersForm = $('users-form');
+
+let proxies = [];
+let lastSnapshot = '';
+let editing = null;
+let testingAll = false;
+/** id -> texto mostrado enquanto o pedido não termina */
+const busy = new Map();
+
+export async function loadProxies() {
+  proxies = await api('GET', '/proxies');
+  return proxies;
+}
+
+export const proxyName = (proxy) => (proxy.name ? `${proxy.name} (${proxy.address})` : proxy.address);
+
+function lines(className, ...texts) {
+  const td = cell('', className);
+  for (const { text, className: name = '' } of texts.filter(Boolean)) {
+    const line = document.createElement('div');
+    line.textContent = text;
+    line.className = name;
+    td.append(line);
+  }
+  return td;
+}
+
+function testCell(proxy) {
+  if (busy.has(proxy.id)) return lines('test', { text: busy.get(proxy.id), className: 'muted' });
+  if (!proxy.last_test_at) return lines('test', { text: 'Nunca testado', className: 'muted' });
+  const rotated = proxy.rotation_requested_at && proxy.rotation_requested_at >= (proxy.last_success_at ?? '');
+  const when = { text: new Date(proxy.last_test_at).toLocaleString('pt-BR'), className: 'muted' };
+  return lines('test',
+    proxy.last_test_ok ? { text: `Funciona, ${proxy.last_latency_ms} ms`, className: 'good' } : { text: proxy.last_test_error, className: 'bad' },
+    when,
+    rotated && { text: 'IP girado depois do teste. Teste de novo.', className: 'bad' });
+}
+
+function row(proxy) {
+  const tr = document.createElement('tr');
+  tr.dataset.id = proxy.id;
+  const disabled = busy.has(proxy.id);
+  const exit = proxy.last_ip
+    ? [{ text: proxy.last_ip }, { text: [proxy.last_country, proxy.last_timezone].filter(Boolean).join(', ') || 'País não informado', className: 'muted' }]
+    : [{ text: 'Desconhecida', className: 'muted' }];
+  tr.append(
+    lines('name', { text: proxy.name || 'Sem apelido', className: proxy.name ? '' : 'muted' }, { text: proxy.address, className: 'proxy' },
+      proxy.tags.length > 0 && { text: proxy.tags.join(', '), className: 'muted' }),
+    lines('exit', ...exit),
+    testCell(proxy),
+    lines('users', { text: proxy.profiles.map((p) => p.name).join(', ') || 'Nenhum', className: proxy.profiles.length ? '' : 'muted' },
+      ...proxy.alerts.map((alert) => ({ text: alert.message, className: 'bad' }))),
+    actionsCell(
+      button('Testar', 'test', { disabled, className: 'primary' }),
+      ...(proxy.has_rotation_url ? [button('Girar IP', 'rotate', { disabled })] : []),
+      button('Perfis', 'users'),
+      button('Editar', 'edit', { disabled }),
+      button('Apagar', 'delete', { disabled: disabled || proxy.profiles.length > 0, className: 'danger' }),
+    ),
+  );
+  return tr;
+}
+
+function visibleProxies() {
+  const term = $('proxy-search').value.trim().toLowerCase();
+  return proxies.filter((p) => [p.name, p.address, p.last_ip ?? '', p.last_country ?? '', ...p.tags].some((text) => text.toLowerCase().includes(term)));
+}
+
+function render() {
+  const visible = visibleProxies();
+  replaceRows($('proxy-rows'), visible.slice(0, MAX_ROWS).map(row));
+  const alerts = proxies.filter((p) => p.alerts.length).length;
+  $('proxy-summary').textContent = `${proxies.length} cadastrados${alerts ? `, ${alerts} com alerta` : ''}`;
+  $('test-all').textContent = testingAll ? 'Parar testes' : 'Testar todos';
+  $('test-all').disabled = !testingAll && visible.length === 0;
+  $('proxy-empty').hidden = visible.length > 0 && visible.length <= MAX_ROWS;
+  if (visible.length > MAX_ROWS) $('proxy-empty').textContent = `Mostrando ${MAX_ROWS} de ${visible.length}. Use o filtro para achar os outros.`;
+  else $('proxy-empty').textContent = proxies.length ? 'Nenhum proxy com esse filtro.' : 'Nenhum proxy ainda. Clique em "Importar lista".';
+}
+
+export async function refreshProxies() {
+  const snapshot = JSON.stringify(await loadProxies());
+  if (snapshot === lastSnapshot) return;
+  lastSnapshot = snapshot;
+  render();
+}
+
+/** Executa e devolve se deu certo. O erro aparece no topo da tela. */
+async function run(action) {
+  showError($('proxy-message'), null);
+  try {
+    await action();
+    await refreshProxies();
+    return true;
+  } catch (error) {
+    showError($('proxy-message'), error);
+    return false;
+  }
+}
+
+async function runOnProxy(id, label, action) {
+  if (busy.has(id)) return true;
+  busy.set(id, label);
+  render();
+  const ok = await run(action);
+  busy.delete(id);
+  render();
+  return ok;
+}
+
+const test = (id) => runOnProxy(id, 'Testando...', () => api('POST', `/proxies/${id}/test`));
+
+/** Testa o que está na lista. Para sozinho se o serviço de consulta falhar. */
+async function testAll() {
+  if (testingAll) {
+    testingAll = false;
+    return render();
+  }
+  testingAll = true;
+  const queue = visibleProxies().map((p) => p.id);
+  const worker = async () => {
+    while (testingAll && queue.length) {
+      if (!(await test(queue.shift()))) testingAll = false;
+    }
+  };
+  await Promise.all(Array.from({ length: TEST_WORKERS }, worker));
+  testingAll = false;
+  render();
+}
+
+function openProxyEditor(proxy) {
+  editing = proxy;
+  form.reset();
+  $('proxy-title').textContent = proxy ? 'Editar proxy' : 'Novo proxy';
+  const fields = form.elements;
+  for (const name of ['type', 'host', 'port', 'username', 'name']) fields[name].value = proxy?.[name] ?? (name === 'type' ? 'http' : '');
+  fields.tags.value = proxy?.tags.join(', ') ?? '';
+  // Os segredos não voltam do servidor: só dá para trocar ou manter.
+  fields.password.placeholder = proxy?.has_password ? 'Guardada. Vazio mantém.' : '';
+  fields.rotation_url.placeholder = proxy?.has_rotation_url ? 'Guardado. Vazio mantém.' : 'https://';
+  $('clear-rotation').hidden = !proxy?.has_rotation_url;
+  showError($('proxy-form-error'), null);
+  $('proxy-editor').showModal();
+}
+
+onSubmit(form, async () => {
+  const fields = form.elements;
+  const body = {
+    type: fields.type.value, host: fields.host.value, port: fields.port.value,
+    username: fields.username.value, name: fields.name.value, tags: splitTags(fields.tags.value),
+  };
+  if (fields.password.value) body.password = fields.password.value;
+  if (fields.rotation_url.value) body.rotation_url = fields.rotation_url.value;
+  else if (fields.clear_rotation.checked) body.rotation_url = null;
+  if (editing) await api('PUT', `/proxies/${editing.id}`, body);
+  else await api('POST', '/proxies', body);
+  $('proxy-editor').close();
+  await run(async () => {});
+});
+
+function showImportResult(result) {
+  $('import-result').hidden = false;
+  $('import-totals').textContent = `${result.created} cadastrados, ${result.duplicates} repetidos, ${result.rejected} recusados`;
+  const problems = result.lines.filter((line) => line.status !== 'created');
+  $('import-lines').replaceChildren(...problems.map(({ line, status, reason }) => {
+    const li = document.createElement('li');
+    li.textContent = `Linha ${line}: ${status === 'duplicate' ? 'repetido, não foi cadastrado de novo' : reason}`;
+    return li;
+  }));
+}
+
+onSubmit(importForm, async () => {
+  const { text, default_type: type, labels } = importForm.elements;
+  showImportResult(await api('POST', '/proxies/import', { text: text.value, default_type: type.value, tags: splitTags(labels.value) }));
+  await run(async () => {});
+});
+
+async function openUsers(proxy) {
+  const profiles = await api('GET', '/profiles');
+  editing = proxy;
+  $('users-title').textContent = `Perfis que usam ${proxyName(proxy)}`;
+  $('users-list').replaceChildren(...profiles.map((profile) => {
+    const label = document.createElement('label');
+    label.className = 'check';
+    const box = document.createElement('input');
+    Object.assign(box, { type: 'checkbox', value: profile.id, checked: profile.proxy_id === proxy.id, defaultChecked: profile.proxy_id === proxy.id });
+    const other = profile.proxy && profile.proxy_id !== proxy.id ? ' (usa outro)' : '';
+    label.append(box, ` ${profile.name}${other}`);
+    return label;
+  }));
+  $('users-empty').hidden = profiles.length > 0;
+  showError($('users-error'), null);
+  $('users').showModal();
+}
+
+onSubmit(usersForm, async () => {
+  const changed = [...$('users-list').querySelectorAll('input')].filter((box) => box.checked !== box.defaultChecked);
+  const removed = changed.filter((box) => !box.checked).length;
+  if (removed && !confirm(`${removed} perfil(is) vão ficar sem proxy e sair pelo IP desta máquina. Continuar?`)) return;
+  for (const box of changed) {
+    await api('PUT', `/profiles/${box.value}`, { proxy_id: box.checked ? editing.id : null });
+    box.defaultChecked = box.checked; // se o próximo falhar, este não é enviado de novo
+  }
+  $('users').close();
+  await run(async () => {});
+});
+
+$('proxy-rows').addEventListener('click', (event) => {
+  const action = event.target.closest('button')?.dataset.action;
+  if (!action) return;
+  const { id } = event.target.closest('tr').dataset;
+  const proxy = proxies.find((p) => p.id === id);
+  if (action === 'test') test(id);
+  else if (action === 'rotate') runOnProxy(id, 'Girando o IP...', () => api('POST', `/proxies/${id}/rotate`));
+  else if (action === 'edit') openProxyEditor(proxy);
+  else if (action === 'users') run(() => openUsers(proxy));
+  else if (confirm(`Apagar o proxy ${proxyName(proxy)}?`)) runOnProxy(id, 'Apagando...', () => api('DELETE', `/proxies/${id}`));
+});
+
+$('new-proxy').addEventListener('click', () => openProxyEditor(null));
+$('test-all').addEventListener('click', testAll);
+$('proxy-search').addEventListener('input', render);
+$('import').addEventListener('click', () => {
+  importForm.reset();
+  $('import-result').hidden = true;
+  showError($('import-error'), null);
+  $('importer').showModal();
+});
+// A lista colada tem senhas: não fica na página depois de fechar.
+$('importer').addEventListener('close', () => importForm.reset());
+$('proxy-editor').addEventListener('close', () => form.reset());
