@@ -7,7 +7,7 @@ import { PlaywrightEngine } from './PlaywrightEngine.js';
  *   closed   promessa que termina quando o navegador fecha, por qualquer motivo
  *   close()  fecha com calma; devolve { clean }, false se precisou forçar
  *
- * `version` é a versão completa do fingerprint-chromium instalado, ex.: 158.0.8127.107.
+ * `version` é a versão completa do navegador; sem ela, é lida da pasta do executável.
  */
 export function createEngine({ name = 'playwright', executablePath, version, headless, channel, language } = {}) {
   switch (name) {

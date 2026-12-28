@@ -1,5 +1,6 @@
 import os from 'node:os';
 import { openLocalProxy } from './localProxy.js';
+import { assertNotNewer, readEngineVersion } from './version.js';
 import { openNative } from './nativeProcess.js';
 import { seedFromProfileId } from './seed.js';
 import { WEBRTC_NORMAL, WEBRTC_ONLY_VIA_PROXY } from './webrtc.js';
@@ -60,6 +61,8 @@ export class ManualEngine {
   }
 
   async launch(profile, { proxy, url } = {}) {
+    const version = this.#version ?? await readEngineVersion(this.#executablePath);
+    await assertNotNewer(profile.userDataDir, version);
     const bridge = await openLocalProxy(proxy);
     try {
       const browser = await openNative({
@@ -67,7 +70,7 @@ export class ManualEngine {
         userDataDir: profile.userDataDir,
         url,
         args: [
-          ...this.#profileArgs(profile, { language: this.#language, version: this.#version }),
+          ...this.#profileArgs(profile, { language: this.#language, version }),
           ...(bridge.server ? [`--proxy-server=${bridge.server}`, ...WEBRTC_ONLY_VIA_PROXY] : WEBRTC_NORMAL),
           ...this.#extraArgs,
         ],

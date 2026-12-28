@@ -33,7 +33,7 @@ O Chrome tem uma regra a menos porque o fuso não é pedido a ele. A RAM é uma 
 - **O ruído do canvas pode ser provado.** Um site que grava pixels conhecidos e lê de volta vê cerca de 80 a 100 valores trocados. Sem o ruído, o canvas volta a ser igual em todos os perfis: é preciso escolher.
 - **Disfarces que se denunciam, por isso desligados aqui:** placa de vídeo (WebGL diz NVIDIA, WebGPU diz Intel), áudio (devolve 44099,99 Hz quando se pedem 44100) e fontes (some a Tahoma). Com isso, placa, áudio e fontes ficam reais e **iguais entre os perfis da mesma máquina**.
 - **Núcleos sorteados** davam valores como 18 ou 26. Usamos o número real.
-- **Versão completa sorteada** vinha mais antiga que a do próprio motor. Informe `version`.
+- **Versão completa sorteada** vinha mais antiga que a do próprio motor. Usamos a versão real, lida da pasta do motor.
 
 Não testado: instalar extensões pela Chrome Web Store, sites de verificação externos, assinatura TLS, contas reais e uso prolongado.
 
@@ -55,7 +55,8 @@ const engine = createEngine({
 new BrowserLauncher({ engine });
 ```
 
-- Falta ligar no aplicativo: `src/config.js` e `src/server.js` ainda não escolhem o motor.
+- Rodando pelo código, escolha no `.env`: `BROWSER_ENGINE`, `BROWSER_ENGINE_PATH` e `BROWSER_ENGINE_VERSION`. O aplicativo instalado ainda não repassa essas opções (`electron/main.js`) e segue no Playwright.
+- **Perfis já usados no Chromium 161 não abrem no motor 158**, que é mais antigo: a janela trava. O aplicativo recusa com `PROFILE_FROM_NEWER_BROWSER`. O login não se perde; ele volta ao reabrir no motor antigo. Use o novo motor em perfis novos.
 - No modo manual não há contexto do Playwright: `getContext()` responde `NO_AUTOMATION`, e `npm run check` não funciona nele.
 - A identidade sai do id do perfil. Um perfil importado com outro id ganha outra identidade.
 - `chromium-manual` não abre o Chromium da pasta do Playwright: falta nela a permissão que a sandbox do Windows exige (`icacls <pasta> /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T`).

@@ -104,6 +104,7 @@ export class BrowserLauncher {
       logger.info('Navegador aberto', { profileId: profile.id, name: profile.name, engine: this.#engine.name });
     } catch (error) {
       this.#release(profile.id, entry);
+      if (error instanceof ConflictError) throw error; // o motor já explicou o motivo
       throw new BrowserLaunchError(
         'Não foi possível abrir o navegador. Verifique se o Chromium está instalado (npm run setup) ' +
           'e se a pasta do perfil não está em uso por outro navegador.',
