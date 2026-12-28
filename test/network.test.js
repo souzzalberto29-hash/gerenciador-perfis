@@ -69,28 +69,33 @@ for (const headless of [true, false]) {
   });
 }
 
-test('checkFingerprint confere os campos; viewport null abre normalmente', async (t) => {
+test('checkFingerprint confere idioma, fuso e tela, e mostra o webdriver', async (t) => {
   const { profileManager, browserLauncher } = await startTestBackend(t, { defaultLanguage: 'fr-FR' });
-  const check = async (fingerprint_config) => {
+  const check = async (fingerprint_config, options = {}) => {
     const profile = await profileManager.createProfile('F', null, { fingerprint_config });
     await browserLauncher.open(profile);
     const results = await checkFingerprint(browserLauncher.getContext(profile.id), {
-      fingerprint: profile.fingerprint_config, language: 'fr-FR', hasProxy: false,
+      fingerprint: profile.fingerprint_config, language: 'fr-FR', hasProxy: false, ...options,
     });
+    await browserLauncher.close(profile.id);
     return Object.fromEntries(results.map((r) => [r.field, r]));
   };
 
-  const fixed = await check({
-    userAgent: 'UA/1', viewport: { width: 800, height: 600 }, deviceScaleFactor: 2,
-    timezoneId: 'Asia/Tokyo', hasTouch: true, colorScheme: 'dark', platform: 'Inventada',
-  });
-  for (const field of ['userAgent', 'viewport', 'deviceScaleFactor', 'timezoneId', 'hasTouch', 'colorScheme', 'locale']) {
-    assert.equal(fixed[field].ok, true, `${field}: ${fixed[field].actual}`);
-  }
+  const chosen = { viewport: { width: 800, height: 600 }, timezoneId: 'Asia/Kolkata' };
+  const fixed = await check(chosen);
+  assert.deepEqual(Object.keys(fixed), ['locale', 'timezoneId', 'viewport', 'janela cabe na tela', 'webdriver']);
+  for (const field of ['locale', 'timezoneId', 'viewport']) assert.equal(fixed[field].ok, true, `${field}: ${fixed[field].actual}`);
   assert.equal(fixed.locale.actual, 'fr-FR');
-  assert.equal(fixed.platform.ok, false); // o verificador acusa o que não foi aplicado
+  // Limitação conhecida: aparece como não resolvida, sem se passar por acerto.
+  assert.deepEqual([fixed.webdriver.actual, fixed.webdriver.ok, fixed.webdriver.known], [true, false, true]);
 
-  const free = await check({ viewport: null, locale: 'en-US' });
-  assert.equal(free.viewport, undefined);
-  assert.equal(free.locale.actual, 'en-US');
+  // O verificador acusa o que não foi aplicado.
+  const wrong = await check(chosen, { fingerprint: { locale: 'en-US', timezoneId: 'Asia/Tokyo', viewport: { width: 900, height: 600 } } });
+  for (const field of ['locale', 'timezoneId', 'viewport']) assert.equal(wrong[field].ok, false, field);
+
+  // Automático com proxy: mostra o valor, sem fingir que comparou. E o WebRTC entra na conta.
+  const proxied = await check({ locale: 'en-US' }, { fingerprint: { locale: null, timezoneId: null, viewport: null }, hasProxy: true });
+  assert.equal(proxied.locale.actual, 'en-US');
+  for (const field of ['locale', 'timezoneId', 'viewport']) assert.ok(proxied[field].note, field);
+  assert.equal(proxied['WebRTC fora do proxy'].ok, false); // este navegador abriu sem a trava
 });

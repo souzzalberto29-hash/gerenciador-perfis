@@ -7,7 +7,7 @@ import { startTestBackend } from './helpers.js';
 test('exportar e importar mantém os dados e cria um perfil novo', async (t) => {
   const { profileManager } = await startTestBackend(t);
   const original = await profileManager.createProfile('Loja', '1.2.3.4:80:u:p', {
-    fingerprint_config: { userAgent: 'UA', viewport: null }, tags: ['a'], notes: 'oi',
+    fingerprint_config: { locale: 'en-US', viewport: { width: 800, height: 600 } }, tags: ['a'], notes: 'oi',
   });
   const exported = profileManager.exportProfile(original.id);
   assert.deepEqual(exported, original);

@@ -14,7 +14,7 @@ async function startFakeProxy(t) {
   const server = http.createServer((req, res) => {
     const auth = req.headers['proxy-authorization'];
     if (!auth) return res.writeHead(407, { 'proxy-authenticate': 'Basic realm="t"' }).end();
-    seen.push({ url: req.url, auth: Buffer.from(auth.split(' ')[1], 'base64').toString(), ua: req.headers['user-agent'] });
+    seen.push({ url: req.url, auth: Buffer.from(auth.split(' ')[1], 'base64').toString() });
     res.writeHead(200, { 'content-type': 'text/html' }).end('<title>ok</title>');
   });
   server.listen(0, '127.0.0.1');
@@ -39,7 +39,7 @@ test('proxy com senha, fingerprint, isolamento e cookies que persistem', async (
   const contexts = captureContexts(t);
   const { seen, proxy } = await startFakeProxy(t);
   const { profileManager, browserLauncher } = await startTestBackend(t);
-  const fingerprint_config = { userAgent: 'MeuUA/1.0', viewport: { width: 900, height: 600 } };
+  const fingerprint_config = { viewport: { width: 900, height: 600 }, colorScheme: 'dark' };
   const a = await profileManager.createProfile('A', proxy, { fingerprint_config });
   const b = await profileManager.createProfile('B', proxy);
 
@@ -51,10 +51,10 @@ test('proxy com senha, fingerprint, isolamento e cookies que persistem', async (
     await browserLauncher.close(profile.id);
     return result;
   };
-  const read = '({ cookie: document.cookie, ls: localStorage.k ?? null, w: innerWidth, h: innerHeight, ua: navigator.userAgent })';
+  const read = '({ cookie: document.cookie, ls: localStorage.k ?? null, w: innerWidth, h: innerHeight, dark: matchMedia("(prefers-color-scheme: dark)").matches })';
 
   await visit(a, 'document.cookie = "login=a; max-age=9999"; localStorage.k = "a"');
-  assert.deepEqual(await visit(a, read), { cookie: 'login=a', ls: 'a', w: 900, h: 600, ua: 'MeuUA/1.0' });
+  assert.deepEqual(await visit(a, read), { cookie: 'login=a', ls: 'a', w: 900, h: 600, dark: true });
 
   const other = await visit(b, read);
   assert.equal(other.cookie, '');
@@ -62,7 +62,6 @@ test('proxy com senha, fingerprint, isolamento e cookies que persistem', async (
 
   const hit = seen.find((r) => r.url === 'http://site.teste/');
   assert.equal(hit.auth, 'maria:se:nha');
-  assert.equal(hit.ua, 'MeuUA/1.0');
 });
 
 test('limite vale com pedidos simultâneos; fechar libera a vaga', async (t) => {

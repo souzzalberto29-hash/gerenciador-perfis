@@ -37,10 +37,10 @@ test('criar, listar, buscar, alterar e apagar', async (t) => {
   await api('POST', '/profiles', { name: 'Loja 2' });
   assert.deepEqual((await api('GET', '/profiles')).body.map((p) => p.name), ['Loja 2', 'Loja 1']);
 
-  const updated = await api('PUT', `/profiles/${id}`, { proxy: null, fingerprint_config: { userAgent: 'UA' } });
+  const updated = await api('PUT', `/profiles/${id}`, { proxy: null, fingerprint_config: { colorScheme: 'dark' } });
   assert.equal(updated.body.proxy, null);
   assert.equal(updated.body.name, 'Loja 1');
-  assert.deepEqual(updated.body.fingerprint_config, { ...DEFAULT_FINGERPRINT, userAgent: 'UA' });
+  assert.deepEqual(updated.body.fingerprint_config, { ...DEFAULT_FINGERPRINT, colorScheme: 'dark' });
   assert.deepEqual((await api('GET', `/profiles/${id}`)).body, updated.body);
 
   assert.deepEqual((await api('DELETE', `/profiles/${id}`)).body, { id, trashed: true });

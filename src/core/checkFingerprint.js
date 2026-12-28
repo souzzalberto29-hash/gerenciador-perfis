@@ -3,20 +3,12 @@ import { once } from 'node:events';
 
 /** Lê, de dentro de uma página, o que um site enxergaria. */
 function readPage() {
-  const gl = document.createElement('canvas').getContext('webgl');
-  gl?.getExtension('WEBGL_debug_renderer_info'); // libera a leitura da placa de vídeo
   return {
-    userAgent: navigator.userAgent,
-    viewport: `${innerWidth}x${innerHeight}`,
     locale: navigator.language,
     timezoneId: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    platform: navigator.platform,
-    vendor: navigator.vendor,
-    webglVendor: gl?.getParameter(37445) ?? null,
-    webglRenderer: gl?.getParameter(37446) ?? null,
-    deviceScaleFactor: Math.round(devicePixelRatio * 1000) / 1000, // o navegador devolve 1.00000001
-    hasTouch: navigator.maxTouchPoints > 0,
-    colorScheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light',
+    viewport: `${innerWidth}x${innerHeight}`,
+    screen: { width: screen.width, height: screen.height },
+    window: { width: outerWidth, height: outerHeight },
     webdriver: Boolean(navigator.webdriver),
   };
 }
@@ -52,29 +44,54 @@ export async function webRtcBypassesProxy(page) {
   }
 }
 
+const size = ({ width, height }) => `${width}x${height}`;
+/** O mesmo fuso pode ter dois nomes (Asia/Kolkata e Asia/Calcutta): vale o que o navegador mostra. */
+const timezoneName = (timeZone) => new Intl.DateTimeFormat('en', { timeZone }).resolvedOptions().timeZone;
+
 /**
- * Compara o fingerprint salvo com o que a página vê.
- * @returns {Promise<{ field: string, expected: unknown, actual: unknown, ok: boolean }[]>}
+ * Compara o que o perfil pede com o que a página vê.
+ *
+ * Passe em `fingerprint` os valores usados na abertura. Idioma ou fuso null num perfil com
+ * proxy não tem valor certo aqui: aparece com `note`, sem ser comparado.
+ *
+ * @returns {Promise<{ field: string, expected: unknown, actual: unknown, ok: boolean, known?: boolean, note?: string }[]>}
+ *   known = falha que já conhecemos e não tem conserto neste motor
  */
 export async function checkFingerprint(context, { fingerprint, language, hasProxy }) {
   const page = await context.newPage();
   try {
     const actual = await page.evaluate(readPage);
-    const { userAgent, viewport, locale, isMobile, ...simple } = fingerprint;
-    const expected = { ...simple, locale: locale ?? language, webdriver: false };
-    // null = "usar o real": não há valor certo para comparar.
-    if (userAgent) expected.userAgent = userAgent;
-    if (viewport) expected.viewport = `${viewport.width}x${viewport.height}`;
-    else delete expected.deviceScaleFactor; // sem viewport fixo, vale a escala da tela
+    const results = [];
+    const compare = (field, expected, value) => results.push({ field, expected, actual: value, ok: value === expected });
+    const inform = (field, value, note) => results.push({ field, expected: null, actual: value, ok: true, note });
 
-    const results = Object.entries(expected)
-      .filter(([, value]) => value !== undefined)
-      .map(([field, value]) => ({ field, expected: value, actual: actual[field], ok: actual[field] === value }));
+    const locale = fingerprint.locale ?? (hasProxy ? null : language);
+    if (locale) compare('locale', locale, actual.locale);
+    else inform('locale', actual.locale, 'automático, não comparado');
 
-    if (hasProxy) {
-      const leaks = await webRtcBypassesProxy(page);
-      results.push({ field: 'WebRTC fora do proxy', expected: false, actual: leaks, ok: !leaks });
-    }
+    if (fingerprint.timezoneId || !hasProxy) {
+      compare('timezoneId', timezoneName(fingerprint.timezoneId ?? undefined), actual.timezoneId);
+    } else inform('timezoneId', actual.timezoneId, 'automático, não comparado');
+
+    if (fingerprint.viewport) compare('viewport', size(fingerprint.viewport), actual.viewport);
+    else inform('viewport', actual.viewport, 'acompanha a janela');
+
+    results.push({
+      field: 'janela cabe na tela',
+      expected: `até ${size(actual.screen)}`,
+      actual: size(actual.window),
+      ok: actual.window.width <= actual.screen.width && actual.window.height <= actual.screen.height,
+    });
+
+    results.push({
+      field: 'webdriver',
+      expected: false,
+      actual: actual.webdriver,
+      ok: !actual.webdriver,
+      ...(actual.webdriver && { known: true, note: 'os sites conseguem ver que há automação' }),
+    });
+
+    if (hasProxy) compare('WebRTC fora do proxy', false, await webRtcBypassesProxy(page));
     return results;
   } finally {
     await page.close();
