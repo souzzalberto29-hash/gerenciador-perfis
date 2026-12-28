@@ -1,0 +1,33 @@
+/**
+ * Abre o aplicativo empacotado de verdade, cria um perfil e abre o navegador dele.
+ * Usa uma pasta de dados temporária: não toca nos seus perfis.
+ */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { _electron } from 'playwright';
+
+const executablePath = process.argv[2]
+  ?? fileURLToPath(new URL('../dist/win-unpacked/Gerenciador de Perfis.exe', import.meta.url));
+const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'perfis-app-'));
+const app = await _electron.launch({ executablePath, args: [`--user-data-dir=${dataDir}`], timeout: 60000 });
+try {
+  const page = await app.firstWindow();
+  page.setDefaultTimeout(30000);
+  await page.getByRole('button', { name: 'Novo perfil' }).click();
+  await page.getByLabel('Nome', { exact: true }).fill('Teste');
+  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Abrir', exact: true }).click();
+  await page.getByText('1 de 10 abertos').waitFor();
+
+  const browsersPath = await app.evaluate(() => process.env.PLAYWRIGHT_BROWSERS_PATH);
+  assert.equal(path.resolve(browsersPath), path.join(path.dirname(path.resolve(executablePath)), 'resources', 'browsers'));
+  await page.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await page.getByText('0 de 10 abertos').waitFor();
+  console.log(`Aplicativo ${await app.evaluate(({ app: a }) => a.getVersion())} OK`);
+} finally {
+  await app.close();
+  await fs.rm(dataDir, { recursive: true, force: true, maxRetries: 10, retryDelay: 300 });
+}

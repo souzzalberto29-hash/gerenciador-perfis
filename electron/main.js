@@ -1,0 +1,91 @@
+import path from 'node:path';
+import { app, BrowserWindow, dialog, Menu } from 'electron';
+import { loadConfig } from '../src/config.js';
+import { logger } from '../src/utils/logger.js';
+import { startUpdater } from './updater.js';
+
+let backend = null;
+let mainWindow = null;
+let stopped = false;
+
+/** Fecha navegadores, API e banco. Pode ser chamada mais de uma vez. */
+async function stopBackend() {
+  if (stopped) return;
+  stopped = true;
+  const { failed } = (await backend?.stop()) ?? { failed: [] };
+  if (failed.length) logger.error('Não fecharam direito', failed);
+}
+
+function createWindow(url) {
+  mainWindow = new BrowserWindow({
+    width: 1180,
+    height: 760,
+    minWidth: 560,
+    minHeight: 420,
+    title: `Gerenciador de Perfis ${app.getVersion()}`,
+    webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
+  });
+  mainWindow.on('page-title-updated', (event) => event.preventDefault()); // mantém a versão no título
+  // Esta janela só mostra a nossa interface: nada de abrir ou navegar para sites aqui.
+  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+
+  mainWindow.on('close', (event) => {
+    const open = stopped ? 0 : backend.browserLauncher.openCount;
+    if (!open) return;
+    const choice = dialog.showMessageBoxSync(mainWindow, {
+      type: 'question',
+      message: `Fechar também ${open === 1 ? 'o navegador aberto' : `os ${open} navegadores abertos`}?`,
+      detail: 'Os logins ficam salvos.',
+      buttons: ['Fechar tudo', 'Cancelar'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (choice === 1) event.preventDefault();
+  });
+  return mainWindow.loadURL(url);
+}
+
+async function start() {
+  await app.whenReady();
+  Menu.setApplicationMenu(null);
+
+  const dataRoot = app.getPath('userData');
+  if (app.isPackaged) {
+    // O Chromium dos perfis vai dentro do instalador, na versão que foi testada.
+    // Precisa ser definido antes de o Playwright ser carregado.
+    process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(process.resourcesPath, 'browsers');
+  }
+  const { startServer } = await import('../src/server.js');
+  backend = await startServer({
+    // Porta 0 = qualquer uma livre: não briga com outros programas.
+    ...loadConfig({ DATA_DIR: path.join(dataRoot, 'dados'), PORT: '0' }),
+    logPath: path.join(dataRoot, 'logs', 'app.log'),
+  });
+  logger.info(`Aplicativo ${app.getVersion()} iniciado`);
+  await createWindow(backend.url);
+  if (app.isPackaged) startUpdater({ getWindow: () => mainWindow, stopBackend });
+}
+
+// Duas cópias abertas brigariam pelas mesmas pastas de perfil.
+if (!app.requestSingleInstanceLock()) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow?.isMinimized()) mainWindow.restore();
+    mainWindow?.focus();
+  });
+  app.on('window-all-closed', () => app.quit());
+  app.on('before-quit', (event) => {
+    if (stopped || !backend) return;
+    event.preventDefault(); // espera os navegadores gravarem tudo e só então sai
+    stopBackend()
+      .catch((error) => logger.error('Erro ao encerrar', error))
+      .finally(() => app.quit());
+  });
+  start().catch((error) => {
+    logger.error('Falha ao iniciar', error);
+    dialog.showErrorBox('Não foi possível iniciar', error.message);
+    app.quit();
+  });
+}

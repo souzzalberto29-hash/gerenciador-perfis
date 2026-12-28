@@ -1,0 +1,85 @@
+# Toda segunda: se saiu Chromium novo, atualiza, testa tudo e abre um pedido (PR) para aprovar.
+name: Atualiza navegador
+on:
+  schedule:
+    - cron: '0 9 * * 1'
+  workflow_dispatch:
+    inputs:
+      testar_tudo:
+        description: Testar e montar o instalador mesmo sem versão nova (não abre pedido)
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency: atualiza-navegador
+
+jobs:
+  atualiza:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    env:
+      BRANCH: robo/atualiza-navegador
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+
+      - id: versao
+        name: Procura versão nova
+        run: |
+          atual=$(node -p "require('./node_modules/playwright/package.json').version")
+          nova=$(npm view playwright version)
+          echo "nova=$nova" >> "$GITHUB_OUTPUT"
+          if [ "$atual" = "$nova" ]; then echo "Já está na $atual"; else echo "mudou=sim" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Atualiza
+        if: steps.versao.outputs.mudou
+        run: |
+          npm update
+          npm install "playwright@${{ steps.versao.outputs.nova }}"
+          npm version patch --no-git-tag-version
+
+      - name: Testa
+        if: steps.versao.outputs.mudou || inputs.testar_tudo
+        run: npm run setup && npm test
+        env: { HEADED: '1' }
+
+      - name: Monta o instalador
+        if: steps.versao.outputs.mudou || inputs.testar_tudo
+        run: npm run dist
+
+      - name: Instala de verdade e testa
+        if: steps.versao.outputs.mudou || inputs.testar_tudo
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/Gerenciador-de-Perfis-Setup-*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          npm run smoke -- "$env:LOCALAPPDATA/Programs/gerenciador-perfis/Gerenciador de Perfis.exe"
+          exit $LASTEXITCODE
+
+      - name: Abre o pedido
+        if: steps.versao.outputs.mudou
+        run: |
+          versao=$(node -p "require('./package.json').version")
+          chromium=$(node -p "require('./node_modules/playwright-core/browsers.json').browsers.find(b => b.name === 'chromium').browserVersion")
+          titulo="Versão $versao: Chromium $chromium"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C "$BRANCH"
+          git add package.json package-lock.json
+          git commit -m "chore: $titulo"
+          git push --force origin "$BRANCH"
+          corpo="Todos os testes passaram com o navegador novo. Ao aprovar (Merge), a versão é publicada e os computadores se atualizam."
+          if [ -n "$(gh pr list --head "$BRANCH" --state open --json number -q '.[].number')" ]; then
+            gh pr edit "$BRANCH" --title "$titulo" --body "$corpo"
+          else
+            gh pr create --head "$BRANCH" --title "$titulo" --body "$corpo"
+          fi

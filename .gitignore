@@ -3,3 +3,7 @@ node_modules/
 data/
 .env
 *.log
+
+# Gerados ao montar o instalador
+dist/
+build/browsers/

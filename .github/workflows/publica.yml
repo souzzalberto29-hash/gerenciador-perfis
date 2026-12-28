@@ -1,0 +1,56 @@
+# Quando a versão do package.json muda na main, monta o instalador e publica.
+name: Publica versão
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: publica
+
+jobs:
+  confere:
+    runs-on: ubuntu-latest
+    outputs:
+      publicar: ${{ steps.v.outputs.publicar }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: v
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::warning::Falta o segredo RELEASES_TOKEN: publicação automática desligada"
+            exit 0
+          fi
+          versao=$(node -p "require('./package.json').version")
+          repo=$(node -p "const p = require('./package.json').build.publish; p.owner + '/' + p.repo")
+          publicadas=$(gh api "repos/$repo/releases" --paginate -q '.[].tag_name')
+          if grep -qx "v$versao" <<< "$publicadas"; then echo "v$versao já publicada"; else echo "publicar=sim" >> "$GITHUB_OUTPUT"; fi
+
+  publica:
+    needs: confere
+    if: needs.confere.outputs.publicar
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run setup
+      - run: npm test
+        env: { HEADED: '1' }
+      - run: npm run dist
+      - name: Instala de verdade e testa
+        shell: pwsh
+        run: |
+          $setup = Get-Item dist/Gerenciador-de-Perfis-Setup-*.exe
+          Start-Process $setup -ArgumentList '/S' -Wait
+          npm run smoke -- "$env:LOCALAPPDATA/Programs/gerenciador-perfis/Gerenciador de Perfis.exe"
+          exit $LASTEXITCODE
+      - run: npm run release
+        env:
+          GH_TOKEN: ${{ secrets.RELEASES_TOKEN }}
