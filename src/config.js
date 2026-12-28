@@ -41,6 +41,24 @@ function readLookupUrl(env, key) {
   return raw;
 }
 
+const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
+
+/** Qual navegador usar. Falha já ao ligar, e não só quando alguém abrir um perfil. */
+function readEngine(env) {
+  const name = env.BROWSER_ENGINE || 'playwright';
+  if (!ENGINES.includes(name)) {
+    throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" (esperado: ${ENGINES.join(', ')})`);
+  }
+  if (name === 'playwright') return { name };
+
+  if (!env.BROWSER_ENGINE_PATH) throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" precisa de BROWSER_ENGINE_PATH`);
+  const executablePath = path.resolve(PROJECT_ROOT, env.BROWSER_ENGINE_PATH);
+  if (!fs.statSync(executablePath, { throwIfNoEntry: false })?.isFile()) {
+    throw new Error(`Configuração inválida: BROWSER_ENGINE_PATH="${env.BROWSER_ENGINE_PATH}" não é um arquivo`);
+  }
+  return { name, executablePath, version: env.BROWSER_ENGINE_VERSION || undefined };
+}
+
 /** Monta a configuração a partir das variáveis de ambiente. */
 export function loadConfig(env = process.env) {
   const dataDir = path.resolve(PROJECT_ROOT, env.DATA_DIR || 'data');
@@ -57,6 +75,7 @@ export function loadConfig(env = process.env) {
     ipLookupUrl: readLookupUrl(env, 'IP_LOOKUP_URL'),
     headless: env.HEADLESS === 'true',
     browserChannel: env.BROWSER_CHANNEL || undefined,
+    browserEngine: readEngine(env),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
   };
 }

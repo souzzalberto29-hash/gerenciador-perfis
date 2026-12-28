@@ -5,6 +5,7 @@ import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
 import { ProxyService } from './proxy/ProxyService.js';
 import { ProxyStore } from './proxy/ProxyStore.js';
+import { createEngine } from './engine/index.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -13,14 +14,19 @@ import { logger } from './utils/logger.js';
  */
 export async function startServer(config) {
   if (config.logPath) logger.setFile(config.logPath);
+  // Antes do banco: se o motor for inválido, nada fica aberto para trás.
+  const engine = createEngine({
+    ...config.browserEngine,
+    language: config.defaultLanguage,
+    headless: config.headless,
+    channel: config.browserChannel,
+  });
   const db = openDatabase(config.dbPath);
   const proxyStore = new ProxyStore(db);
   const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore });
   const browserLauncher = new BrowserLauncher({
     maxOpen: config.maxConcurrentBrowsers,
-    language: config.defaultLanguage,
-    headless: config.headless,
-    channel: config.browserChannel,
+    engine,
   });
   const proxyService = new ProxyService({
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,

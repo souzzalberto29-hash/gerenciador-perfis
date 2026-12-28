@@ -1,18 +1,7 @@
-import { chromium } from 'playwright';
+import { createEngine } from '../engine/index.js';
 import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { parseProxy } from '../utils/proxy.js';
-import { toContextOptions } from './fingerprint.js';
-import { openProxyBridge } from './proxyBridge.js';
-
-/**
- * Sem isto, uma chamada WebRTC sai direto pela internet e revela o IP real.
- * A mesma trava tem nomes diferentes no Chromium com janela e no sem janela.
- */
-const WEBRTC_ONLY_VIA_PROXY = [
-  '--webrtc-ip-handling-policy=disable_non_proxied_udp',
-  '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
-];
 
 /** Tempo para confirmar que a última aba fechou mesmo (e não foi só trocada por outra). */
 const LAST_PAGE_GRACE_MS = 500;
@@ -20,17 +9,14 @@ const LAST_PAGE_GRACE_MS = 500;
 /** Abre e fecha os navegadores, um por perfil, respeitando o limite de abertos. */
 export class BrowserLauncher {
   #maxOpen;
-  #headless;
-  #channel;
-  #language;
-  /** profileId -> { status, openedAt, context, ready, bridge } */
+  #engine;
+  /** profileId -> { status, openedAt, session, ready } */
   #open = new Map();
 
-  constructor({ maxOpen = 10, headless = false, channel, language } = {}) {
+  /** `engine` vem de createEngine(); sem ele, usa o Chromium do Playwright. */
+  constructor({ maxOpen = 10, headless = false, channel, language, engine } = {}) {
     this.#maxOpen = maxOpen;
-    this.#headless = headless;
-    this.#channel = channel;
-    this.#language = language;
+    this.#engine = engine ?? createEngine({ headless, channel, language });
   }
 
   get maxOpen() {
@@ -53,9 +39,10 @@ export class BrowserLauncher {
 
   /** Contexto do Playwright de um perfil aberto (para automações e verificações). */
   getContext(profileId) {
-    const context = this.#open.get(profileId)?.context;
-    if (!context) throw new ConflictError('Este perfil não está aberto', 'PROFILE_NOT_OPEN');
-    return context;
+    const session = this.#open.get(profileId)?.session;
+    if (!session) throw new ConflictError('Este perfil não está aberto', 'PROFILE_NOT_OPEN');
+    if (!session.context) throw new ConflictError('Este perfil está aberto no modo manual, sem automação', 'NO_AUTOMATION');
+    return session.context;
   }
 
   /** Abre o navegador do perfil. Recebe o perfil como o ProfileManager devolve. */
@@ -72,7 +59,7 @@ export class BrowserLauncher {
 
     // A vaga é reservada antes de qualquer await. Assim, vários pedidos
     // simultâneos não conseguem passar do limite nem abrir o mesmo perfil duas vezes.
-    const entry = { status: 'opening', openedAt: null, context: null, ready: null, bridge: null };
+    const entry = { status: 'opening', openedAt: null, session: null, ready: null };
     this.#open.set(profile.id, entry);
     logger.debug('Abrindo navegador', { profileId: profile.id });
     entry.ready = this.#launch(profile, entry);
@@ -87,7 +74,8 @@ export class BrowserLauncher {
 
     await entry.ready;
     entry.status = 'closing';
-    await entry.context.close(); // fechamento normal: o Chromium grava cookies e sessão no disco
+    const { clean } = await entry.session.close();
+    if (!clean) logger.warn('O navegador não fechou sozinho e foi encerrado à força', { profileId });
     this.#release(profileId, entry);
   }
 
@@ -109,28 +97,14 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
-      entry.bridge = await openProxyBridge(parseProxy(profile.proxy));
-      const { proxy } = entry.bridge;
-      const context = await chromium.launchPersistentContext(profile.userDataDir, {
-        headless: this.#headless,
-        channel: this.#channel,
-        locale: this.#language,
-        proxy,
-        // Sem proxy não há IP a esconder, e a trava pioraria chamadas de vídeo.
-        args: proxy ? WEBRTC_ONLY_VIA_PROXY : [],
-        ...toContextOptions(profile.fingerprint_config),
-        // Quem trata o encerramento é o index.js, que fecha tudo com calma.
-        handleSIGINT: false,
-        handleSIGTERM: false,
-        handleSIGHUP: false,
-      });
-      entry.context = context;
+      entry.session = await this.#engine.launch(profile, { proxy: parseProxy(profile.proxy) });
       entry.status = 'open';
       entry.openedAt = new Date().toISOString();
       this.#watch(profile.id, entry);
-      logger.info('Navegador aberto', { profileId: profile.id, name: profile.name });
+      logger.info('Navegador aberto', { profileId: profile.id, name: profile.name, engine: this.#engine.name });
     } catch (error) {
       this.#release(profile.id, entry);
+      if (error instanceof ConflictError) throw error; // o motor já explicou o motivo
       throw new BrowserLaunchError(
         'Não foi possível abrir o navegador. Verifique se o Chromium está instalado (npm run setup) ' +
           'e se a pasta do perfil não está em uso por outro navegador.',
@@ -141,8 +115,11 @@ export class BrowserLauncher {
 
   /** Libera a vaga também quando o usuário fecha a janela na mão ou o navegador cai. */
   #watch(profileId, entry) {
-    const { context } = entry;
-    context.on('close', () => this.#release(profileId, entry));
+    const { context, closed } = entry.session;
+    closed
+      .catch((error) => logger.error(`Falha ao encerrar a ponte de proxy de ${profileId}`, error))
+      .then(() => this.#release(profileId, entry));
+    if (!context) return; // no modo manual, o navegador encerra sozinho com a última janela
 
     // No macOS, fechar a última janela não encerra o navegador: encerramos aqui.
     const closeIfEmpty = () => {
@@ -163,7 +140,6 @@ export class BrowserLauncher {
   #release(profileId, entry) {
     if (this.#open.get(profileId) !== entry) return;
     this.#open.delete(profileId);
-    entry.bridge?.close().catch((error) => logger.error(`Falha ao fechar a ponte de proxy de ${profileId}`, error));
     // Em "opening" ele nem chegou a abrir: esse caso já sai no log como erro.
     if (entry.status !== 'opening') logger.info('Navegador fechado', { profileId });
   }
