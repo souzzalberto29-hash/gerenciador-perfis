@@ -2,7 +2,7 @@ import os from 'node:os';
 import { openLocalProxy } from './localProxy.js';
 import { assertNotNewer, readEngineVersion } from './version.js';
 import { openNative } from './nativeProcess.js';
-import { seedFromProfileId } from './seed.js';
+import { requireSeed } from './seed.js';
 import { WEBRTC_NORMAL, WEBRTC_ONLY_VIA_PROXY } from './webrtc.js';
 
 /** "pt-BR" -> "pt-BR,pt,en-US,en", a mesma lista que o Chrome monta sozinho. */
@@ -23,7 +23,7 @@ const languageArgs = (locale) => (locale ? [`--lang=${locale}`, `--accept-lang=$
 export function fingerprintChromiumArgs(profile, { language, version, disableSpoofing = ['gpu', 'audio', 'font'] } = {}) {
   const { locale, timezoneId } = profile.fingerprint_config;
   return [
-    `--fingerprint=${seedFromProfileId(profile.id)}`,
+    `--fingerprint=${requireSeed(profile)}`,
     '--fingerprint-platform=windows',
     '--fingerprint-brand=Chrome',
     // Sem isto o motor sorteia uma versão completa, às vezes mais antiga que ele mesmo.

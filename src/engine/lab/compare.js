@@ -116,6 +116,10 @@ export function findContradictions(report, { timezone, language } = {}) {
   check('áudio devolve as amostras gravadas', only.audioTampered === 0, `${only.audioTampered} amostras alteradas`);
   check('áudio usa a taxa pedida', only.audioRate === 44100, `pediu 44100, recebeu ${only.audioRate}`);
   check('medidas de elementos exatas', only.rect.join() === '10,10,100,50', only.rect.join());
+  const moved = Object.entries(only.rects).filter(([, r]) => r.tampered || r.tamperedList || !r.stable);
+  check('medidas exatas em qualquer posição', !moved.length, moved.map(([position, r]) => `${position}: ${r.tampered} de 12 valores alterados`).join('; '));
+  const { canvas: canvasWidth, page: pageWidth } = only.textWidths;
+  check('texto tem a mesma largura no canvas e na página', Math.abs(canvasWidth - pageWidth) < 1, `canvas ${canvasWidth}, página ${pageWidth}`);
 
   // O que um Google Chrome de verdade sempre tem
   check('objeto window.chrome completo', ['app', 'csi', 'loadTimes'].every((k) => only.chromeObject?.includes(k)), JSON.stringify(only.chromeObject));

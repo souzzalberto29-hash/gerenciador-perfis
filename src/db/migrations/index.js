@@ -5,6 +5,7 @@ import * as trash from './004-trash.js';
 import * as engine from './005-engine.js';
 import * as proxyCountry from './006-proxy-country.js';
 import * as fingerprintCleanup from './007-fingerprint-cleanup.js';
+import * as seed from './008-seed.js';
 
 /**
  * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
@@ -19,4 +20,5 @@ export const MIGRATIONS = [
   engine.up,
   proxyCountry.up,
   fingerprintCleanup.up,
+  seed.up,
 ];
