@@ -7,7 +7,12 @@ import { promisify } from 'node:util';
 
 const run = promisify(execFile);
 const READY_TIMEOUT_MS = 20000;
-const CLOSE_TIMEOUT_MS = 15000;
+/**
+ * Com o PC sobrecarregado, o fechamento normal já levou 34 s, sempre com os cookies salvos.
+ * Forçar antes disso perde o que ainda não foi gravado: o Chromium só grava cookies ao
+ * fechar ou a cada 30 s. Com 60 s, até um navegador travado já passou por essa gravação.
+ */
+export const CLOSE_TIMEOUT_MS = 60000;
 
 const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
 
@@ -19,6 +24,31 @@ async function isLocked(userDataDir) {
   } catch (error) {
     return error.code === 'EBUSY' || error.code === 'EPERM' || error.code === 'EACCES';
   }
+}
+
+/**
+ * Pede às janelas que fechem, como clicar no X. Assim o navegador grava cookies e
+ * sessão. Só força se ele não obedecer; nesse caso devolve clean: false.
+ */
+export async function closeGently(child, exited, {
+  timeoutMs = CLOSE_TIMEOUT_MS, retryMs = 1000, repeatMs = 5000,
+  taskkill = (...args) => run('taskkill', ['/PID', String(child.pid), ...args]),
+} = {}) {
+  const limit = Date.now() + timeoutMs;
+  let asked = false;
+  while (!hasExited(child) && Date.now() < limit) {
+    // Falha enquanto a janela ainda não existe: por isso repete. Depois que uma janela
+    // recebeu o pedido, repete bem menos: cada taskkill disputa o processador com o navegador.
+    const request = taskkill().then(() => { asked = true; }, () => {});
+    await Promise.race([exited, request]);
+    const wait = Math.min(asked ? repeatMs : retryMs, Math.max(0, limit - Date.now()));
+    await Promise.race([exited, sleep(wait, undefined, { ref: false })]);
+  }
+  if (hasExited(child)) return { clean: child.exitCode === 0 };
+  await taskkill('/T', '/F').catch(() => {});
+  if (!hasExited(child)) child.kill(); // o taskkill também pode falhar
+  await exited;
+  return { clean: false };
 }
 
 /**
@@ -54,21 +84,6 @@ export async function openNative({ executablePath, userDataDir, args = [], url }
   return {
     pid: child.pid,
     exited,
-    /**
-     * Pede às janelas que fechem, como clicar no X. Assim o navegador grava
-     * cookies e sessão. Só força se ele não obedecer; nesse caso devolve clean: false.
-     */
-    async close({ timeoutMs = CLOSE_TIMEOUT_MS } = {}) {
-      const limit = Date.now() + timeoutMs;
-      while (!hasExited(child) && Date.now() < limit) {
-        // Falha enquanto a janela ainda não existe: por isso repete.
-        await run('taskkill', ['/PID', String(child.pid)]).catch(() => {});
-        await Promise.race([exited, sleep(1000)]);
-      }
-      if (hasExited(child)) return { clean: child.exitCode === 0 };
-      await run('taskkill', ['/PID', String(child.pid), '/T', '/F']).catch(() => {});
-      await exited;
-      return { clean: false };
-    },
+    close: (options) => closeGently(child, exited, options),
   };
 }

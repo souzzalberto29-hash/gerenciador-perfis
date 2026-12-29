@@ -77,6 +77,7 @@ export class ManualEngine {
       });
       return {
         context: null, // sem automação não há como controlar as páginas
+        version,
         pid: browser.pid,
         closed: browser.exited.then(() => bridge.close()),
         close: () => browser.close(),

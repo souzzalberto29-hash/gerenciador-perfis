@@ -1,4 +1,5 @@
 import { createEngine } from '../engine/index.js';
+import { DEFAULT_ENGINE } from '../engine/names.js';
 import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { parseProxy } from '../utils/proxy.js';
@@ -9,14 +10,25 @@ const LAST_PAGE_GRACE_MS = 500;
 /** Abre e fecha os navegadores, um por perfil, respeitando o limite de abertos. */
 export class BrowserLauncher {
   #maxOpen;
-  #engine;
+  #getEngine;
   /** profileId -> { status, openedAt, session, ready } */
   #open = new Map();
 
-  /** `engine` vem de createEngine(); sem ele, usa o Chromium do Playwright. */
-  constructor({ maxOpen = 10, headless = false, channel, language, engine } = {}) {
+  /**
+   * `getEngine(nome)` devolve o motor que o perfil escolheu. Para testes e scripts, `engine`
+   * vale para todos os perfis; sem nenhum dos dois, só abre perfis do navegador padrão.
+   */
+  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine } = {}) {
     this.#maxOpen = maxOpen;
-    this.#engine = engine ?? createEngine({ headless, channel, language });
+    if (getEngine || engine) this.#getEngine = getEngine ?? (() => engine);
+    else {
+      const standard = createEngine({ headless, channel, language });
+      this.#getEngine = (name) => {
+        if (name === DEFAULT_ENGINE) return standard;
+        // Abrir no padrão, que é mais novo, impediria o perfil de voltar ao navegador dele.
+        throw new ConflictError('Este perfil usa outro navegador, que não está disponível aqui', 'ENGINE_UNAVAILABLE');
+      };
+    }
   }
 
   get maxOpen() {
@@ -64,7 +76,7 @@ export class BrowserLauncher {
     logger.debug('Abrindo navegador', { profileId: profile.id });
     entry.ready = this.#launch(profile, entry);
     await entry.ready;
-    return { profileId: profile.id, status: entry.status, openedAt: entry.openedAt };
+    return { profileId: profile.id, status: entry.status, openedAt: entry.openedAt, engineVersion: entry.session.version ?? null };
   }
 
   /** Fecha o navegador do perfil. Se ele ainda estiver abrindo, espera abrir e fecha. */
@@ -97,11 +109,12 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
-      entry.session = await this.#engine.launch(profile, { proxy: parseProxy(profile.proxy) });
+      const engine = await this.#getEngine(profile.engine ?? DEFAULT_ENGINE);
+      entry.session = await engine.launch(profile, { proxy: parseProxy(profile.proxy) });
       entry.status = 'open';
       entry.openedAt = new Date().toISOString();
       this.#watch(profile.id, entry);
-      logger.info('Navegador aberto', { profileId: profile.id, name: profile.name, engine: this.#engine.name });
+      logger.info('Navegador aberto', { profileId: profile.id, name: profile.name, engine: engine.name, version: entry.session.version });
     } catch (error) {
       this.#release(profile.id, entry);
       if (error instanceof ConflictError) throw error; // o motor já explicou o motivo

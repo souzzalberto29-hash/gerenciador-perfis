@@ -1,13 +1,14 @@
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { errorHandler, notFound } from './errorHandler.js';
+import { createEngineRoutes } from './engineRoutes.js';
 import { createProxyRoutes } from './proxyRoutes.js';
 import { createRoutes } from './routes.js';
 import { localOnly, pageHeaders } from './security.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
-export function createApp({ profileManager, browserLauncher, proxyStore, proxyService, allowedOrigins = [] }) {
+export function createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, allowedOrigins = [] }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(localOnly(allowedOrigins));
@@ -17,6 +18,7 @@ export function createApp({ profileManager, browserLauncher, proxyStore, proxySe
   app.use(express.json());
   app.use(createRoutes({ profileManager, browserLauncher, proxyService }));
   app.use(createProxyRoutes({ proxyStore, proxyService }));
+  app.use(createEngineRoutes({ engines }));
   app.use(notFound);
   app.use(errorHandler);
   return app;

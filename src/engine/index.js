@@ -4,6 +4,7 @@ import { PlaywrightEngine } from './PlaywrightEngine.js';
 /**
  * Um motor tem `name` e `launch(profile, { proxy, url })`, que devolve a sessão:
  *   context  contexto do Playwright, ou null no modo manual
+ *   version  versão completa do navegador que abriu
  *   closed   promessa que termina quando o navegador fecha, por qualquer motivo
  *   close()  fecha com calma; devolve { clean }, false se precisou forçar
  *
