@@ -30,10 +30,10 @@ async function tempDir(t, name = 'motor-') {
 /** Um zip com a forma do verdadeiro, servido por HTTP. `respond` troca a resposta. */
 async function fakeRelease(t, { files = ['chrome.exe', 'chrome.dll', `${VERSION}.manifest`], respond } = {}) {
   const dir = await tempDir(t, 'motor-zip-');
-  await fs.mkdir(path.join(dir, 'motor_x64'));
-  for (const file of files) await fs.writeFile(path.join(dir, 'motor_x64', file), 'x');
+  await fs.mkdir(path.join(dir, 'conteudo'));
+  for (const file of files) await fs.writeFile(path.join(dir, 'conteudo', file), 'x');
   const tar = path.join(process.env.SystemRoot, 'System32', 'tar.exe');
-  execFileSync(tar, ['-a', '-cf', 'motor.zip', 'motor_x64'], { cwd: dir });
+  execFileSync(tar, ['-a', '-cf', 'motor.zip', '-C', 'conteudo', ...files], { cwd: dir });
   const zip = await fs.readFile(path.join(dir, 'motor.zip'));
   const requests = [];
   const server = http.createServer((req, res) => {
@@ -67,27 +67,27 @@ const quiet = (t) => { for (const level of ['info', 'warn', 'error']) t.mock.met
 test('perfil: criar, alterar, exportar e importar com o navegador; valor desconhecido é recusado', async (t) => {
   const { api, profileManager } = await startTestBackend(t);
   assert.equal((await api('POST', '/profiles', { name: 'A' })).body.engine, 'playwright');
-  const { body: created } = await api('POST', '/profiles', { name: 'B', engine: 'fingerprint-chromium' });
-  assert.deepEqual([created.engine, created.engine_version], ['fingerprint-chromium', null]);
+  const { body: created } = await api('POST', '/profiles', { name: 'B', engine: 'clearcote' });
+  assert.deepEqual([created.engine, created.engine_version], ['clearcote', null]);
 
   // Outro campo não mexe no navegador.
-  assert.equal((await api('PUT', `/profiles/${created.id}`, { name: 'B2' })).body.engine, 'fingerprint-chromium');
+  assert.equal((await api('PUT', `/profiles/${created.id}`, { name: 'B2' })).body.engine, 'clearcote');
   assert.equal((await api('PUT', `/profiles/${created.id}`, { engine: 'playwright' })).body.engine, 'playwright');
-  await api('PUT', `/profiles/${created.id}`, { engine: 'fingerprint-chromium' });
+  await api('PUT', `/profiles/${created.id}`, { engine: 'clearcote' });
 
   for (const engine of ['outro', 'chromium-manual', '', null, 5, ['playwright']]) {
     for (const res of [await api('POST', '/profiles', { name: 'C', engine }), await api('PUT', `/profiles/${created.id}`, { engine })]) {
       assert.equal(res.status, 400);
-      assert.match(res.body.error.message, /engine desconhecido: use playwright ou fingerprint-chromium/);
+      assert.match(res.body.error.message, /engine desconhecido: use playwright ou clearcote/);
     }
   }
   assert.equal(profileManager.countProfiles(), 2);
 
   profileManager.recordOpened(created.id, VERSION);
   const exported = profileManager.exportProfile(created.id);
-  assert.deepEqual([exported.engine, exported.engine_version], ['fingerprint-chromium', VERSION]);
+  assert.deepEqual([exported.engine, exported.engine_version], ['clearcote', VERSION]);
   const copy = await profileManager.importProfile(exported);
-  assert.deepEqual([copy.engine, copy.engine_version], ['fingerprint-chromium', null]); // a pasta é nova
+  assert.deepEqual([copy.engine, copy.engine_version], ['clearcote', null]); // a pasta é nova
   const { engine, ...old } = exported; // arquivo exportado por uma versão anterior
   assert.equal((await profileManager.importProfile(old)).engine, 'playwright');
   await assert.rejects(profileManager.importProfile({ ...exported, engine: 'outro' }), { code: 'VALIDATION_ERROR' });
@@ -102,12 +102,12 @@ test('perfil: abre no navegador dele, grava a versão e não troca com ele abert
   assert.match(version, /^\d+\.\d+\.\d+\.\d+$/);
   assert.equal(opened.body.engineVersion, version);
 
-  const refused = await api('PUT', `/profiles/${id}`, { engine: 'fingerprint-chromium', name: 'Outro' });
+  const refused = await api('PUT', `/profiles/${id}`, { engine: 'clearcote', name: 'Outro' });
   assert.deepEqual([refused.status, refused.body.error.code], [409, 'PROFILE_OPEN']);
   assert.equal(profileManager.getProfileById(id).name, 'Aberto'); // nada foi salvo pela metade
   assert.equal((await api('PUT', `/profiles/${id}`, { engine: 'playwright', name: 'Mesmo' })).status, 200);
   await api('POST', `/profiles/${id}/close`);
-  assert.equal((await api('PUT', `/profiles/${id}`, { engine: 'fingerprint-chromium' })).status, 200);
+  assert.equal((await api('PUT', `/profiles/${id}`, { engine: 'clearcote' })).status, 200);
 
   const missing = await api('POST', `/profiles/${id}/open`);
   assert.deepEqual([missing.status, missing.body.error.code], [409, windowsOnly ? 'ENGINE_UNSUPPORTED' : 'ENGINE_NOT_INSTALLED']);
@@ -119,13 +119,13 @@ test('launcher: pede o motor pelo nome; sem catálogo, não abre no navegador er
   const asked = [];
   const session = { context: null, version: '1.2.3.4', closed: new Promise(() => {}), close: async () => ({ clean: true }) };
   const launcher = new BrowserLauncher({ getEngine: async (name) => { asked.push(name); return { name, launch: async () => session }; } });
-  assert.equal((await launcher.open({ id: 'a', engine: 'fingerprint-chromium' })).engineVersion, '1.2.3.4');
+  assert.equal((await launcher.open({ id: 'a', engine: 'clearcote' })).engineVersion, '1.2.3.4');
   await launcher.open({ id: 'b', engine: 'playwright' });
-  assert.deepEqual(asked, ['fingerprint-chromium', 'playwright']);
+  assert.deepEqual(asked, ['clearcote', 'playwright']);
   await launcher.closeAll();
 
   const script = new BrowserLauncher();
-  await assert.rejects(script.open({ id: 'a', engine: 'fingerprint-chromium' }), { code: 'ENGINE_UNAVAILABLE' });
+  await assert.rejects(script.open({ id: 'a', engine: 'clearcote' }), { code: 'ENGINE_UNAVAILABLE' });
   assert.equal(script.isOpen('a'), false);
 });
 
@@ -134,19 +134,19 @@ test('BROWSER_ENGINE_PATH dispensa o download, com qualquer BROWSER_ENGINE', asy
   const catalog = (env) => createEngineCatalog({ configured: loadConfig(env).browserEngine, installer, platform: 'win32' });
   const plain = catalog({});
   assert.equal((await plain.status()).installed, false);
-  await assert.rejects(plain.get('fingerprint-chromium'), { code: 'ENGINE_NOT_INSTALLED' });
+  await assert.rejects(plain.get('clearcote'), { code: 'ENGINE_NOT_INSTALLED' });
 
   const local = catalog({ BROWSER_ENGINE_PATH: process.execPath });
   assert.equal(local.defaultEngine, 'playwright');
-  assert.equal((await local.get('fingerprint-chromium')).name, 'fingerprint-chromium');
+  assert.equal((await local.get('clearcote')).name, 'clearcote');
   assert.equal((await local.get('playwright')).name, 'playwright');
   const status = await local.download(); // já existe: não baixa nada
   assert.deepEqual([status.installed, status.state], [true, 'idle']);
 
-  assert.equal(catalog({ BROWSER_ENGINE: 'fingerprint-chromium', BROWSER_ENGINE_PATH: process.execPath }).defaultEngine, 'fingerprint-chromium');
+  assert.equal(catalog({ BROWSER_ENGINE: 'clearcote', BROWSER_ENGINE_PATH: process.execPath }).defaultEngine, 'clearcote');
   const manual = catalog({ BROWSER_ENGINE: 'chromium-manual', BROWSER_ENGINE_PATH: process.execPath });
   assert.equal((await manual.get('playwright')).name, 'chromium-manual');
-  await assert.rejects(manual.get('fingerprint-chromium'), { code: 'ENGINE_NOT_INSTALLED' });
+  await assert.rejects(manual.get('clearcote'), { code: 'ENGINE_NOT_INSTALLED' });
 });
 
 test('recomendado: só na tela, só no Windows, e BROWSER_ENGINE manda', async (t) => {
@@ -157,14 +157,14 @@ test('recomendado: só na tela, só no Windows, e BROWSER_ENGINE manda', async (
     return [status.recommended_engine, status.default_engine, status.available];
   };
   const path_ = { BROWSER_ENGINE_PATH: process.execPath };
-  assert.deepEqual(await choice({}, 'win32'), ['fingerprint-chromium', 'playwright', true]);
-  assert.deepEqual(await choice(path_, 'win32'), ['fingerprint-chromium', 'playwright', true]);
+  assert.deepEqual(await choice({}, 'win32'), ['clearcote', 'playwright', true]);
+  assert.deepEqual(await choice(path_, 'win32'), ['clearcote', 'playwright', true]);
   assert.deepEqual(await choice({ BROWSER_ENGINE: 'playwright' }, 'win32'), [null, 'playwright', true]);
   assert.deepEqual(await choice({ BROWSER_ENGINE: 'chromium-manual', ...path_ }, 'win32'), [null, 'playwright', true]);
-  assert.deepEqual(await choice({ BROWSER_ENGINE: 'fingerprint-chromium', ...path_ }, 'win32'), [null, 'fingerprint-chromium', true]);
+  assert.deepEqual(await choice({ BROWSER_ENGINE: 'clearcote', ...path_ }, 'win32'), [null, 'clearcote', true]);
   assert.deepEqual(await choice({}, 'linux'), [null, 'playwright', false]);
   const linux = createEngineCatalog({ installer, platform: 'linux' });
-  await assert.rejects(linux.get('fingerprint-chromium'), { code: 'ENGINE_UNSUPPORTED' });
+  await assert.rejects(linux.get('clearcote'), { code: 'ENGINE_UNSUPPORTED' });
 });
 
 test('aviso de versão: compara com o Chromium do programa, sem internet', async (t) => {
@@ -188,20 +188,21 @@ test('a versão, o hash e o endereço são os do README', async () => {
   const readme = await fs.readFile(new URL('../src/engine/README.md', import.meta.url), 'utf8');
   assert.ok(readme.includes(`\`${RELEASE.sha256}\``));
   assert.ok(readme.includes(path.posix.basename(RELEASE.url)));
-  assert.ok(RELEASE.url.startsWith(`https://github.com/adryfish/fingerprint-chromium/releases/download/${RELEASE.version}/`));
+  assert.ok(RELEASE.url.startsWith(`https://github.com/clearcotelabs/clearcote-browser/releases/download/`));
+  assert.ok(RELEASE.url.includes(RELEASE.version));
 });
 
 test('download pela API: uma vez só, conferido, e a pasta aparece pronta', { skip: windowsOnly }, async (t) => {
   const { release, requests } = await fakeRelease(t);
   const { api, dir } = await startTestBackend(t, { engineRelease: release });
   const before = (await api('GET', '/engine')).body;
-  assert.deepEqual([before.installed, before.state, before.default_engine, before.recommended_engine], [false, 'idle', 'playwright', 'fingerprint-chromium']);
+  assert.deepEqual([before.installed, before.state, before.default_engine, before.recommended_engine], [false, 'idle', 'playwright', 'clearcote']);
 
   const started = await Promise.all([api('POST', '/engine/download'), api('POST', '/engine/download')]);
   assert.deepEqual(started.map((res) => res.status), [202, 202]);
   const done = await finished(async () => (await api('GET', '/engine')).body);
   assert.deepEqual([done.installed, done.error, done.received_bytes], [true, null, release.size]);
-  assert.deepEqual(await fs.readdir(path.join(dir, 'engines')), [`fingerprint-chromium-${VERSION}`]); // sem restos
+  assert.deepEqual(await fs.readdir(path.join(dir, 'engines')), [`clearcote-${VERSION}`]); // sem restos
   await api('POST', '/engine/download');
   assert.equal(requests.length, 1);
 });
@@ -318,12 +319,12 @@ test('tela: abrir sem o navegador baixado oferece baixar ali, e nunca abre no pa
   await goto();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Loja');
-  assert.equal(await page.getByLabel('Navegador').inputValue(), 'fingerprint-chromium');
+  assert.equal(await page.getByLabel('Navegador').inputValue(), 'clearcote');
   await page.getByText('Você pode salvar o perfil antes de terminar').waitFor();
   await shot('novo-sem-baixar');
   await page.getByRole('button', { name: 'Salvar' }).click(); // sem baixar nada
-  await row('Loja').getByText('Fingerprint Chromium').waitFor();
-  assert.equal(profileManager.getAllProfiles()[0].engine, 'fingerprint-chromium');
+  await row('Loja').getByText('Clearcote').waitFor();
+  assert.equal(profileManager.getAllProfiles()[0].engine, 'clearcote');
 
   // Fechar a janela deixa o perfil fechado, sem erro e sem baixar.
   await row('Loja').getByRole('button', { name: 'Abrir' }).click();
@@ -358,7 +359,7 @@ test('tela: abrir sem o navegador baixado oferece baixar ali, e nunca abre no pa
 
   // Com o navegador já baixado, o campo não fala mais em baixar.
   await page.getByRole('button', { name: 'Novo perfil' }).click();
-  await page.getByText('Os sites não veem que é automatizado. Em troca').waitFor();
+  await page.getByText('Os sites não veem que é automatizado, e tela, processador').waitFor();
   assert.equal(await page.locator('#engine-field .download').isVisible(), false);
   await shot('novo-baixado');
 });
@@ -368,7 +369,7 @@ test('tela: em massa, recusar o download pergunta uma vez só; o padrão abre no
   const { release, requests } = await fakeRelease(t);
   const { url, profileManager, browserLauncher } = await startTestBackend(t, { engineRelease: release });
   await profileManager.createProfile('Comum');
-  for (const name of ['F1', 'F2', 'F3']) await profileManager.createProfile(name, null, { engine: 'fingerprint-chromium' });
+  for (const name of ['F1', 'F2', 'F3']) await profileManager.createProfile(name, null, { engine: 'clearcote' });
   const { page, row, goto } = await openPage(t, url);
   await goto();
   await row('F3').waitFor();
@@ -419,16 +420,16 @@ test('tela: fora do Windows só existe o padrão; motor muito atrasado avisa', a
   await page.locator('#editor[open]').waitFor();
   assert.deepEqual(await page.getByLabel('Navegador').locator('option').allTextContents(), ['Padrão']);
 
-  await profileManager.createProfile('Importado', null, { engine: 'fingerprint-chromium' });
+  await profileManager.createProfile('Importado', null, { engine: 'clearcote' });
   await goto();
   await edit('Importado');
   await page.getByText('Este navegador só funciona no Windows.').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Baixar navegador' }).isVisible(), false);
-  assert.equal(await page.getByLabel('Navegador').inputValue(), 'fingerprint-chromium'); // não troca sozinho
+  assert.equal(await page.getByLabel('Navegador').inputValue(), 'clearcote'); // não troca sozinho
 
   change = { available: true, installed: true, outdated: true, program_version: '170.0.1.1' };
   await goto();
-  await row('Importado').getByText('Fingerprint Chromium, muito atrasado').waitFor();
+  await row('Importado').getByText('Clearcote, muito atrasado').waitFor();
   await edit('Importado');
   await page.getByText('muito atrasado (158; o padrão já está no 170)').waitFor();
   await shot('atrasado');
@@ -437,7 +438,7 @@ test('tela: fora do Windows só existe o padrão; motor muito atrasado avisa', a
 for (const [width, height] of [[1320, 820], [560, 420]]) {
   test(`tela: Cancelar e Salvar sempre visíveis em ${width}x${height}`, async (t) => {
     const { url, profileManager } = await startTestBackend(t);
-    const { id } = await profileManager.createProfile('Alto', null, { engine: 'fingerprint-chromium' });
+    const { id } = await profileManager.createProfile('Alto', null, { engine: 'clearcote' });
     profileManager.recordOpened(id, '161.0.8219.4'); // com o aviso, a janela fica no maior tamanho
     const { page, shot, goto, edit } = await openPage(t, url, { width, height });
     await goto();
@@ -479,7 +480,7 @@ test('tela: perfil novo, sem mexer em nada, abre no motor de verdade', { skip: !
   await row('Real').getByRole('button', { name: 'Abrir' }).click();
   await row('Real').getByText('Aberto', { exact: true }).waitFor({ timeout: 60000 });
   const [profile] = profileManager.getAllProfiles();
-  assert.deepEqual([profile.engine, profile.engine_version], ['fingerprint-chromium', VERSION]);
+  assert.deepEqual([profile.engine, profile.engine_version], ['clearcote', VERSION]);
   assert.throws(() => browserLauncher.getContext(profile.id), { code: 'NO_AUTOMATION' });
   await row('Real').getByRole('button', { name: 'Fechar' }).click();
   await row('Real').getByText('Fechado', { exact: true }).waitFor({ timeout: 90000 });
@@ -520,12 +521,12 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   await page.goto(url);
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Novo');
-  assert.equal(await field.inputValue(), 'fingerprint-chromium');
+  assert.equal(await field.inputValue(), 'clearcote');
   const download = page.getByRole('button', { name: 'Baixar navegador' });
   await field.selectOption({ label: 'Padrão' });
   await page.getByText('Os sites conseguem perceber que é automatizado.').waitFor();
   assert.equal(await download.isVisible(), false);
-  await field.selectOption({ label: 'Fingerprint Chromium 158 (recomendado)' });
+  await field.selectOption({ label: 'Clearcote 158 (recomendado)' });
   await shot('motor-falta');
   await download.click();
   await page.getByText('não é o original e foi apagado').waitFor();
@@ -539,22 +540,22 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   assert.equal(await download.isVisible(), false);
   await save();
   await closed();
-  assert.equal(profileManager.getAllProfiles().find((p) => p.name === 'Novo').engine, 'fingerprint-chromium');
+  assert.equal(profileManager.getAllProfiles().find((p) => p.name === 'Novo').engine, 'clearcote');
 
   // Editar outro campo mantém o navegador, e voltar ao padrão avisa que não tem volta.
   await edit('Novo');
-  assert.equal(await field.inputValue(), 'fingerprint-chromium');
+  assert.equal(await field.inputValue(), 'clearcote');
   await field.selectOption('playwright');
   await page.getByText('não abre mais no 158').waitFor();
-  await field.selectOption('fingerprint-chromium');
+  await field.selectOption('clearcote');
   await page.getByLabel('Tags').fill('x');
   await save();
   await closed();
-  assert.equal(profileManager.getAllProfiles().find((p) => p.name === 'Novo').engine, 'fingerprint-chromium');
+  assert.equal(profileManager.getAllProfiles().find((p) => p.name === 'Novo').engine, 'clearcote');
 
   for (const name of ['Usado', 'Antigo']) {
     await edit(name);
-    await field.selectOption('fingerprint-chromium');
+    await field.selectOption('clearcote');
     await page.getByText('Atenção: este perfil já foi usado no navegador padrão (161) e não abre no 158').waitFor();
     if (name === 'Usado') await shot('motor-aviso');
     await page.getByRole('button', { name: 'Cancelar' }).click();

@@ -1,6 +1,6 @@
 import { createEngine } from '../engine/index.js';
 import { DEFAULT_ENGINE } from '../engine/names.js';
-import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
+import { AppError, BrowserLaunchError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { parseProxy, PASSWORD_MASK } from '../utils/proxy.js';
 
@@ -20,15 +20,18 @@ function readProxy(profile) {
 export class BrowserLauncher {
   #maxOpen;
   #getEngine;
+  #beforeOpen;
   /** profileId -> { status, openedAt, session, ready } */
   #open = new Map();
 
   /**
    * `getEngine(nome)` devolve o motor que o perfil escolheu. Para testes e scripts, `engine`
    * vale para todos os perfis; sem nenhum dos dois, só abre perfis do navegador padrão.
+   * `beforeOpen(id)` roda com a vaga já reservada: libera a pasta do perfil ou lança o motivo de não poder.
    */
-  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine } = {}) {
+  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine, beforeOpen = async () => {} } = {}) {
     this.#maxOpen = maxOpen;
+    this.#beforeOpen = beforeOpen;
     if (getEngine || engine) this.#getEngine = getEngine ?? (() => engine);
     else {
       const standard = createEngine({ headless, channel, language });
@@ -118,6 +121,7 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
+      await this.#beforeOpen(profile.id);
       const proxy = readProxy(profile);
       const engine = await this.#getEngine(profile.engine ?? DEFAULT_ENGINE);
       entry.session = await engine.launch(profile, { proxy });
@@ -127,7 +131,7 @@ export class BrowserLauncher {
       logger.info('Navegador aberto', { profileId: profile.id, name: profile.name, engine: engine.name, version: entry.session.version });
     } catch (error) {
       this.#release(profile.id, entry);
-      if (error instanceof ConflictError) throw error; // o motor já explicou o motivo
+      if (error instanceof AppError) throw error; // já explica o motivo
       throw new BrowserLaunchError(
         'Não foi possível abrir o navegador. Verifique se o Chromium está instalado (npm run setup) ' +
           'e se a pasta do perfil não está em uso por outro navegador.',

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { copyDatabase } from '../db/database.js';
-import { readJson, writeJson } from './files.js';
+import { ACCOUNT_FILES, readJson, writeJson } from './files.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
@@ -11,7 +11,7 @@ const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
  */
 export function companyDataDir(dataDir, companyId) {
   if (!UUID.test(companyId)) throw new Error('Identificação de empresa inválida');
-  const ownerFile = path.join(dataDir, 'empresa.json');
+  const ownerFile = path.join(dataDir, ACCOUNT_FILES.company);
   if (!fs.existsSync(ownerFile)) {
     const dbPath = path.join(dataDir, 'profiles.db');
     if (fs.existsSync(dbPath)) copyDatabase(dbPath);

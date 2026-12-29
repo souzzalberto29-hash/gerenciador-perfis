@@ -21,7 +21,7 @@ import { startLab } from '../src/engine/lab/server.js';
 const skip = process.env.HEADED !== '1' || process.platform !== 'win32';
 const engines = [
   { name: 'chromium-manual', executablePath: process.env.CHROMIUM_PATH },
-  { name: 'fingerprint-chromium', executablePath: process.env.MOTOR_PATH },
+  { name: 'clearcote', executablePath: process.env.MOTOR_PATH },
 ].filter((e) => e.executablePath && (!process.env.ONLY || process.env.ONLY === e.name));
 
 async function tempDir(t) {

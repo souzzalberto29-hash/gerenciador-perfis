@@ -83,6 +83,21 @@ function textWidths() {
   return { canvas: ctx.measureText(text).width, page };
 }
 
+/** A mesma tela por outros caminhos: consultas de CSS e a espessura real de uma borda de 1px. */
+function screenElsewhere() {
+  const matches = (query) => matchMedia(`(${query})`).matches;
+  const box = document.createElement('div');
+  box.style.border = '1px solid';
+  document.body.append(box);
+  const border = parseFloat(getComputedStyle(box).borderTopWidth);
+  box.remove();
+  return {
+    border,
+    dpr: devicePixelRatio,
+    css: matches(`device-width: ${screen.width}px`) && matches(`device-height: ${screen.height}px`) && matches(`resolution: ${devicePixelRatio}dppx`),
+  };
+}
+
 /** Getters e funções trocados por JavaScript deixam de se declarar "[native code]". */
 function patchedNatives() {
   const text = Function.prototype.toString;
@@ -186,6 +201,7 @@ async function main() {
       rect: [rect.x, rect.y, rect.width, rect.height],
       rects: rects(),
       textWidths: textWidths(),
+      screenElsewhere: screenElsewhere(),
       patched: patchedNatives(),
       h264: video.canPlayType('video/mp4; codecs="avc1.42E01E"'),
       widevine: await limit(drm('com.widevine.alpha')),

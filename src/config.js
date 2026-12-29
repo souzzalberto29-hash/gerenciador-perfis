@@ -1,5 +1,6 @@
 import { createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { OFFICIAL_ACCOUNT } from './account/official.js';
@@ -60,7 +61,7 @@ function readAccount(env) {
   return { url: url.origin, publicKey };
 }
 
-const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
+const ENGINES = ['playwright', 'clearcote', 'chromium-manual'];
 
 /**
  * Navegador dos perfis novos e, para desenvolvimento, o caminho de um já baixado.
@@ -94,6 +95,8 @@ export function loadConfig(env = process.env) {
     dbPath: path.join(dataDir, 'profiles.db'),
     enginesPath: path.join(dataDir, 'engines'),
     profilesPath: path.join(dataDir, 'profiles'),
+    // Fora da pasta de dados: apagar uma não leva a outra. A tela de Backup pode trocar.
+    backupPath: path.resolve(PROJECT_ROOT, env.BACKUP_DIR || path.join(os.homedir(), 'Backup do Ads Profiles')),
     logPath: path.join(PROJECT_ROOT, 'logs', 'app.log'),
     maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
     // Idioma que os navegadores informam aos sites.

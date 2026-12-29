@@ -1,7 +1,9 @@
-import os from 'node:os';
+import { gzipSync } from 'node:zlib';
+import { identityFor } from './identity.js';
 import { openLocalProxy } from './localProxy.js';
 import { assertNotNewer, readEngineVersion } from './version.js';
 import { openNative } from './nativeProcess.js';
+import { readPc } from './pc.js';
 import { requireSeed } from './seed.js';
 import { WEBRTC_NORMAL, WEBRTC_ONLY_VIA_PROXY } from './webrtc.js';
 
@@ -10,31 +12,47 @@ export function acceptLanguages(locale) {
   return [...new Set([locale, locale.split('-')[0], 'en-US', 'en'])].join(',');
 }
 
-/** Disfarces do motor que se denunciam ou quebram sites. Medições em README.md, nesta pasta. */
-export const DISABLED_SPOOFING = Object.freeze(['gpu', 'audio', 'font', 'canvas', 'clientrects']);
-
 const languageArgs = (locale) => (locale ? [`--lang=${locale}`, `--accept-lang=${acceptLanguages(locale)}`] : []);
 
+/** A identidade no formato que o Clearcote lê: JSON compactado, em base64. */
+function profileArg({ threads, memory, screen, gpu }) {
+  const profile = {
+    hardware_concurrency: threads,
+    device_memory: memory,
+    screen: {
+      width: screen.width, height: screen.height, avail_width: screen.availWidth, avail_height: screen.availHeight,
+      color_depth: 24, device_pixel_ratio: screen.scale,
+    },
+    ...(gpu && {
+      webgl: { webgl1: { debug: { UNMASKED_VENDOR_WEBGL: gpu.vendor, UNMASKED_RENDERER_WEBGL: gpu.renderer } } },
+      webgpu: { vendor: gpu.maker, architecture: gpu.architecture },
+    }),
+  };
+  return `--fingerprint-profile=${gzipSync(JSON.stringify(profile)).toString('base64')}`;
+}
+
 /**
- * Opções do fingerprint-chromium. Do perfil só entram idioma e fuso: user-agent,
- * platform e placa de vídeo digitados à mão contradizem o resto do navegador.
+ * Opções do Clearcote. Do perfil entram semente, idioma e fuso; tela, processador, memória e placa
+ * saem da semente, em identity.js.
  *
- * Os disfarces de DISABLED_SPOOFING ficam desligados porque se denunciam: o WebGL diz
- * NVIDIA e o WebGPU diz Intel; o áudio devolve uma taxa diferente da pedida; somem fontes
- * que todo Windows tem, como a Tahoma; as medidas da página saem alteradas; e o do canvas
- * ainda faz measureText devolver quase zero, o que quebra sites que desenham texto.
+ * Vão todos juntos em --fingerprint-profile porque, passados um a um, a tela não chega às consultas
+ * de CSS e o site vê duas telas. O ruído de canvas, áudio e medidas fica desligado: um site consegue
+ * provar que ele existe. Medições em README.md, nesta pasta.
  */
-export function fingerprintChromiumArgs(profile, { language, version, disableSpoofing = DISABLED_SPOOFING } = {}) {
+export async function clearcoteArgs(profile, { language, version, pc } = {}) {
+  const seed = requireSeed(profile);
   const { locale, timezoneId } = profile.fingerprint_config;
+  const identity = identityFor(seed, pc ?? await readPc());
   return [
-    `--fingerprint=${requireSeed(profile)}`,
+    `--fingerprint=${seed}`,
     '--fingerprint-platform=windows',
     '--fingerprint-brand=Chrome',
     // Sem isto o motor sorteia uma versão completa, às vezes mais antiga que ele mesmo.
     ...(version ? [`--fingerprint-brand-version=${version}`] : []),
-    // Sem isto o motor sorteia combinações que não existem, como 18 ou 26 núcleos.
-    `--fingerprint-hardware-concurrency=${os.availableParallelism()}`,
-    ...(disableSpoofing.length ? [`--disable-spoofing=${disableSpoofing.join(',')}`] : []),
+    profileArg(identity),
+    ...(identity.gpu ? [] : ['--disable-gpu-string-spoof']),
+    '--disable-canvas-noise',
+    '--disable-fingerprint-noise',
     ...languageArgs(locale ?? language),
     ...(timezoneId ? [`--timezone=${timezoneId}`] : []),
   ];
@@ -67,6 +85,7 @@ export class ManualEngine {
   async launch(profile, { proxy, url } = {}) {
     const version = this.#version ?? await readEngineVersion(this.#executablePath);
     await assertNotNewer(profile.userDataDir, version);
+    const profileArgs = await this.#profileArgs(profile, { language: this.#language, version });
     const bridge = await openLocalProxy(proxy);
     try {
       const browser = await openNative({
@@ -74,7 +93,7 @@ export class ManualEngine {
         userDataDir: profile.userDataDir,
         url,
         args: [
-          ...this.#profileArgs(profile, { language: this.#language, version }),
+          ...profileArgs,
           ...(bridge.server ? [`--proxy-server=${bridge.server}`, ...WEBRTC_ONLY_VIA_PROXY] : WEBRTC_NORMAL),
           ...this.#extraArgs,
         ],

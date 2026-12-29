@@ -5,7 +5,7 @@ import { isOutdated, readEngineVersion, readProgramVersion } from './version.js'
 
 /**
  * Entrega o motor que cada perfil escolheu. `configured` vem do .env: o caminho do
- * fingerprint-chromium dispensa o download, e "chromium-manual" fica no lugar do padrão.
+ * Clearcote dispensa o download, e "chromium-manual" fica no lugar do padrão.
  */
 export function createEngineCatalog({
   configured = {}, installer, language, headless, channel, platform = process.platform, programVersion = readProgramVersion(),

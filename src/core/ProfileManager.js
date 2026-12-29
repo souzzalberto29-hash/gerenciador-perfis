@@ -141,7 +141,7 @@ export class ProfileManager {
     try {
       // A semente é escolhida junto com a gravação: duas importações ao mesmo tempo não a repetem.
       this.#db.transaction(() => {
-        this.#assertRoom();
+        this.assertRoom();
         this.#statements.insert.run({ ...row, seed: this.#freeSeed(seed), proxy_id: findProxyId() });
       })();
     } catch (error) {
@@ -223,7 +223,7 @@ export class ProfileManager {
 
   restoreProfile(id) {
     this.#getTrashed(id);
-    this.#assertRoom();
+    this.assertRoom();
     this.#statements.setDeletedAt.run(null, id);
     logger.info('Perfil restaurado da lixeira', { id });
     return this.getProfileById(id);
@@ -290,7 +290,7 @@ export class ProfileManager {
   }
 
   /** O limite do plano. A lixeira não conta. */
-  #assertRoom() {
+  assertRoom() {
     const max = this.#maxProfiles();
     if (this.countProfiles() < max) return;
     throw new ConflictError(`O seu plano permite até ${max} perfis. Apague um ou aumente o plano para continuar.`, 'PROFILE_LIMIT_REACHED');

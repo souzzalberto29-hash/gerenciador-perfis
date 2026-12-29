@@ -2,6 +2,8 @@ import { once } from 'node:events';
 import path from 'node:path';
 import { createAccountBackend } from './account/accountServer.js';
 import { createApp } from './api/app.js';
+import { BackupService } from './backup/BackupService.js';
+import { ProfileLocks } from './backup/ProfileLocks.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
@@ -28,7 +30,9 @@ async function createBackend(config) {
   const db = openDatabase(config.dbPath);
   const proxyStore = new ProxyStore(db);
   const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore, defaultEngine: engines.defaultEngine, maxProfiles: config.maxProfiles });
+  const locks = new ProfileLocks((id) => browserLauncher.isOpen(id));
   const browserLauncher = new BrowserLauncher({
+    beforeOpen: (id) => locks.beforeOpen(id),
     maxOpen: config.maxConcurrentBrowsers,
     getEngine: (name) => engines.get(name),
   });
@@ -36,7 +40,13 @@ async function createBackend(config) {
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage,
   });
-  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins: config.allowedOrigins });
+  const backupService = new BackupService({
+    db, dbPath: config.dbPath, profilesDir: config.profilesPath, proxyStore, locks,
+    defaultDestination: config.backupPath, pickFolder: config.pickFolder,
+    company: config.company, assertRoom: () => profileManager.assertRoom(),
+  });
+  await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins: config.allowedOrigins });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
@@ -44,12 +54,13 @@ async function createBackend(config) {
     purging = profileManager.purgeExpired().catch((error) => logger.error('Falha ao limpar a lixeira', error));
   };
   purge();
+  if (config.backupPath) backupService.startSchedule();
   const purgeTimer = setInterval(purge, 6 * 60 * 60 * 1000);
 
   /** Fecha os navegadores, espera `drain` (os pedidos em andamento) e só então fecha o banco. */
   async function stop(drain) {
     clearInterval(purgeTimer);
-    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop()]);
+    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), backupService.stop()]);
     await drain?.();
     await purging;
     db.close();
@@ -57,7 +68,7 @@ async function createBackend(config) {
   }
 
   return {
-    app, profileManager, browserLauncher, proxyStore, proxyService, stop,
+    app, profileManager, browserLauncher, proxyStore, proxyService, backupService, stop,
     get openCount() {
       return browserLauncher.openCount;
     },

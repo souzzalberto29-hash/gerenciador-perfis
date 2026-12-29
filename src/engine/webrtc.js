@@ -7,7 +7,7 @@ export const WEBRTC_ONLY_VIA_PROXY = [
   '--force-webrtc-ip-handling-policy=disable_non_proxied_udp',
 ];
 
-/** O fingerprint-chromium trava o WebRTC sempre; sem proxy isso só quebraria chamadas de vídeo. */
+/** Alguns motores travam o WebRTC sempre; sem proxy isso só quebraria chamadas de vídeo. */
 export const WEBRTC_NORMAL = [
   '--webrtc-ip-handling-policy=default',
   '--force-webrtc-ip-handling-policy=default',

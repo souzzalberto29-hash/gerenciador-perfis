@@ -54,6 +54,7 @@ test('sem login, só respondem a saúde, a tela e a conta', async (t) => {
     ['POST', '/profiles/x/open'], ['POST', '/profiles/x/close'], ['POST', '/PROFILES/x/open/'], ['GET', '/trash'], ['POST', '/trash/x/restore'],
     ['GET', '/proxies'], ['POST', '/proxies'], ['POST', '/proxies/import'], ['POST', '/proxies/x/test'],
     ['GET', '/status'], ['GET', '/engine'], ['GET', '/secrets'], ['POST', '/browsers/close-all'], ['GET', '/nao-existe'],
+    ['GET', '/backup'], ['PUT', '/backup/settings'], ['POST', '/backup/run'], ['GET', '/backup/list'], ['POST', '/backup/list/x/restore'], ['POST', '/backup/undo/x'],
   ]) {
     const { status, body } = await api(method, route);
     assert.deepEqual([status, body.error.code], [401, 'LOGIN_REQUIRED'], `${method} ${route}`);
@@ -148,6 +149,110 @@ test('limite do plano ao criar, importar e restaurar', async (t) => {
 
   fake.maxProfiles = 3; // aumentou o plano: vale na hora
   assert.equal((await api('POST', `/trash/${first.id}/restore`)).status, 200);
+});
+
+/** Pasta de backup fora da pasta de dados, e atalhos que esperam a tarefa terminar. */
+async function withBackup(t, { api, start, backend }) {
+  const outside = await fs.mkdtemp(path.join(os.tmpdir(), 'conta-backup-'));
+  t.after(() => fs.rm(outside, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }));
+  const backupPath = path.join(outside, 'Backup');
+  await start({ backupPath });
+  // O serviço de quem está dentro agora, pela API: é assim que a tela vê.
+  const idle = async () => {
+    for (;;) {
+      const { body } = await api('GET', '/backup');
+      if (!body.job) return body;
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+  };
+  const run = async () => {
+    assert.equal((await api('POST', '/backup/run')).status, 202);
+    assert.equal((await idle()).last_error, null);
+    return (await api('GET', '/backup/list')).body[0];
+  };
+  const restore = async (id, body = {}) => {
+    const { status } = await api('POST', `/backup/list/${id}/restore`, body);
+    assert.equal(status, 202);
+    return (await idle()).last_restore;
+  };
+  return { outside, backupPath, run, restore, backend };
+}
+
+test('restaurar um backup respeita o limite do plano', async (t) => {
+  const context = await setup(t);
+  const { api, fake, names } = context;
+  fake.maxProfiles = 3;
+  const { run, restore } = await withBackup(t, context);
+  await api('POST', '/account/login', ANA);
+  const ids = [];
+  for (const name of ['a', 'b', 'c']) ids.push((await api('POST', '/profiles', { name })).body.id);
+  const { id } = await run();
+  for (const profileId of ids) await api('DELETE', `/profiles/${profileId}`);
+  await api('DELETE', `/trash/${ids[0]}`); // um apagado de vez, dois na lixeira
+
+  fake.maxProfiles = 1; // o plano diminuiu
+  await context.backend().account.renew();
+  const partial = await restore(id, { overwrite: true });
+  assert.equal(partial.restored.length, 1);
+  assert.equal(partial.skipped.length, 2);
+  assert.match(partial.skipped[0].reason, /O seu plano permite até 1 perfis/);
+  assert.equal((await names()).length, 1);
+
+  // Trocar um que já conta não precisa de vaga.
+  const [active] = (await api('GET', '/profiles')).body;
+  assert.equal((await restore(id, { profile_id: active.id, overwrite: true })).restored.length, 1);
+
+  fake.maxProfiles = 3; // aumentou o plano: vale na hora
+  await restore(id, { overwrite: true });
+  assert.deepEqual((await names()).sort(), ['a', 'b', 'c']);
+});
+
+test('backup: a sessão não vai junto, e uma conta não vê os backups da outra', async (t) => {
+  const context = await setup(t);
+  const { api, names } = context;
+  const { outside, backupPath, run, restore } = await withBackup(t, context);
+  await api('POST', '/account/login', ANA);
+  await api('POST', '/proxies', { proxy: '1.2.3.4:80:maria:segredo' });
+  await api('POST', '/profiles', { name: 'Da Ana' });
+  const fromAna = await run();
+  const files = await fs.readdir(outside, { recursive: true });
+  assert.ok(files.some((file) => file.endsWith('profiles.db')));
+  if (process.platform === 'win32') assert.ok(files.some((file) => path.basename(file) === 'proxies.key'));
+  assert.deepEqual(files.filter((file) => /(sessao|empresa|instalacao)\.json$/.test(file)), []);
+
+  // A Bia tem a própria pasta. Se escolher a da Ana, continua sem ver nada dela.
+  await api('POST', '/account/logout');
+  await api('POST', '/account/login', BIA);
+  await api('POST', '/profiles', { name: 'Da Bia' });
+  await run();
+  assert.equal((await api('GET', '/backup')).body.destination.path, `${backupPath} (${COMPANY_B.slice(0, 8)})`);
+  assert.equal((await api('PUT', '/backup/settings', { destination: backupPath })).status, 200);
+  assert.deepEqual((await api('GET', '/backup/list')).body, []);
+  assert.equal((await api('GET', `/backup/list/${fromAna.id}`)).status, 404);
+  assert.equal((await api('POST', `/backup/list/${fromAna.id}/restore`, {})).status, 404);
+  assert.deepEqual(await names(), ['Da Bia']);
+  const fromBia = await run();
+
+  await api('POST', '/account/logout');
+  await api('POST', '/account/login', ANA);
+  assert.deepEqual((await api('GET', '/backup/list')).body.map(({ id }) => id), [fromAna.id]);
+  assert.equal((await api('GET', `/backup/list/${fromBia.id}`)).status, 404);
+  assert.equal((await restore(fromAna.id, { overwrite: true })).restored.length, 1);
+});
+
+test('backups de antes de haver contas ficam com quem ficou com os perfis', async (t) => {
+  const context = await setup(t);
+  const { api, start } = context;
+  const { backupPath, run } = await withBackup(t, { ...context, start: (options) => start({ ...options, account: undefined }) });
+  await api('POST', '/profiles', { name: 'Antigo' });
+  const old = await run();
+  await start({ backupPath });
+  await api('POST', '/account/login', ANA);
+  assert.deepEqual((await api('GET', '/backup/list')).body.map(({ id }) => id), [old.id]);
+  await api('POST', '/account/logout');
+  await api('POST', '/account/login', BIA);
+  await api('PUT', '/backup/settings', { destination: backupPath });
+  assert.deepEqual((await api('GET', '/backup/list')).body, []);
 });
 
 test('desconectado pelo site: a renovação fecha tudo', async (t) => {

@@ -1,32 +1,42 @@
 /**
- * A identidade segue a semente, provado no navegador de verdade. O programa desliga o
- * disfarce do canvas; aqui ele fica ligado, porque é o que mostra a semente em uso.
+ * A identidade segue a semente, provado no navegador de verdade, e um laboratório inteiro
+ * passa nela. As duas únicas regras que falham dependem de peças que só o Google distribui.
  * Abre janelas, uma por vez:
  *   HEADED=1 MOTOR_PATH=.../chrome.exe node --test test/seed.manual.test.js
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { fingerprintChromiumArgs, ManualEngine } from '../src/engine/ManualEngine.js';
+import { identityFor } from '../src/engine/identity.js';
+import { createEngine } from '../src/engine/index.js';
+import { findContradictions } from '../src/engine/lab/compare.js';
 import { startLab } from '../src/engine/lab/server.js';
+import { readPc } from '../src/engine/pc.js';
 import { startTestBackend } from './helpers.js';
 
 const executablePath = process.env.MOTOR_PATH;
 const skip = process.env.HEADED !== '1' || process.platform !== 'win32' || !executablePath;
 
-test('canvas: igual ao reabrir e ao importar, diferente entre perfis e na cópia', { skip }, async (t) => {
+test('identidade: a da tabela, igual ao reabrir e ao importar, diferente na cópia', { skip }, async (t) => {
   const { profileManager } = await startTestBackend(t);
-  const engine = new ManualEngine({
-    name: 'fingerprint-chromium', executablePath, language: 'pt-BR',
-    profileArgs: (profile, options) => fingerprintChromiumArgs(profile, { ...options, disableSpoofing: ['gpu', 'audio', 'font'] }),
-  });
-  const canvasOf = async (profile) => {
+  const engine = createEngine({ name: 'clearcote', executablePath, language: 'pt-BR' });
+  const pc = await readPc();
+  const seen = async (profile) => {
     const lab = await startLab();
     let session;
     try {
       session = await engine.launch(profile, { url: lab.url });
-      const { page } = await lab.result();
-      assert.match(page.canvas ?? '', /^[0-9a-f]{16}$/);
-      return page.canvas;
+      const report = await lab.result();
+      const failed = findContradictions(report, { language: 'pt-BR' }).filter((rule) => !rule.ok).map((rule) => rule.id);
+      assert.deepEqual(failed, ['DRM Widevine', 'vozes do Google']);
+      const { page, only } = report;
+      const { availWidth, availHeight, width, height } = only.screen;
+      const identity = {
+        threads: page.hardwareConcurrency, memory: page.deviceMemory, renderer: page.webgl.renderer, architecture: page.webgpu?.architecture,
+        screen: { width, height, availWidth, availHeight, scale: only.window.dpr },
+      };
+      const { threads, memory, gpu, screen } = identityFor(profile.seed, pc);
+      assert.deepEqual(identity, { threads, memory, renderer: gpu.renderer, architecture: gpu.architecture, screen });
+      return JSON.stringify(identity);
     } finally {
       await session?.close();
       lab.close();
@@ -34,16 +44,15 @@ test('canvas: igual ao reabrir e ao importar, diferente entre perfis e na cópia
   };
 
   const original = await profileManager.createProfile('A');
-  const first = await canvasOf(original);
-  assert.equal(await canvasOf(original), first, 'reabrir mudou o canvas');
-  assert.notEqual(await canvasOf(await profileManager.createProfile('B')), first, 'dois perfis com o mesmo canvas');
+  const first = await seen(original);
+  assert.equal(await seen(original), first, 'reabrir mudou a identidade');
 
   const json = JSON.stringify(profileManager.exportProfile(original.id));
-  assert.notEqual(await canvasOf(await profileManager.importProfile(json)), first, 'a cópia ficou com a identidade do original');
+  assert.notEqual((await profileManager.importProfile(json)).seed, original.seed, 'a cópia ficou com a semente do original');
 
   profileManager.trashProfile(original.id);
   assert.equal((await profileManager.deleteProfile(original.id)).folderRemoved, true);
   const back = await profileManager.importProfile(json);
   assert.notEqual(back.id, original.id);
-  assert.equal(await canvasOf(back), first, 'importar mudou o canvas');
+  assert.equal(await seen(back), first, 'importar mudou a identidade');
 });

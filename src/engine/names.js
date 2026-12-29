@@ -1,7 +1,7 @@
 import { ValidationError } from '../utils/errors.js';
 
 export const DEFAULT_ENGINE = 'playwright';
-export const FINGERPRINT_ENGINE = 'fingerprint-chromium';
+export const FINGERPRINT_ENGINE = 'clearcote';
 
 /** Navegadores que um perfil pode escolher. */
 export const PROFILE_ENGINES = [DEFAULT_ENGINE, FINGERPRINT_ENGINE];

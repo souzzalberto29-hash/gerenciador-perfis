@@ -63,9 +63,9 @@ jobs:
         if: steps.versao.outputs.mudou || inputs.testar_tudo
         shell: pwsh
         run: |
-          $setup = Get-Item dist/Gerenciador-de-Perfis-Setup-*.exe
+          $setup = Get-Item dist/Ads-Profiles-Setup-*.exe
           Start-Process $setup -ArgumentList '/S' -Wait
-          npm run smoke -- "$env:LOCALAPPDATA/Programs/gerenciador-perfis/Gerenciador de Perfis.exe"
+          npm run smoke -- "$env:LOCALAPPDATA/Programs/gerenciador-perfis/Ads Profiles.exe"
           exit $LASTEXITCODE
 
       - name: Abre o pedido

@@ -1,6 +1,6 @@
 import { $, api, showError } from './ui.js';
 
-export const FINGERPRINT = 'fingerprint-chromium';
+export const FINGERPRINT = 'clearcote';
 const POLL_MS = 1000;
 const STEP = { downloading: 'Baixando', verifying: 'Conferindo o arquivo...', extracting: 'Instalando...' };
 
@@ -87,7 +87,7 @@ $('engine-dialog-close').addEventListener('click', () => dialog.close());
 async function ask(profile) {
   const engine = await api('GET', '/engine');
   if (engine.installed) return true; // terminou de baixar neste instante
-  $('engine-dialog-text').textContent = `O perfil "${profile.name}" usa o Fingerprint Chromium, que ainda não foi baixado. `
+  $('engine-dialog-text').textContent = `O perfil "${profile.name}" usa o Clearcote, que ainda não foi baixado. `
     + 'O perfil abre quando o download terminar. Se você fechar esta janela, o download continua, mas o perfil não abre sozinho.';
   dialog.returnValue = '';
   panel.show(engine);

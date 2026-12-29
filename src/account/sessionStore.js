@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { protect, unprotect } from '../security/dpapi.js';
 import { logger } from '../utils/logger.js';
-import { readJson, writeJson } from './files.js';
+import { ACCOUNT_FILES, readJson, writeJson } from './files.js';
 
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const onWindows = process.platform === 'win32';
@@ -22,8 +22,8 @@ export class SessionStore {
   #protected = null;
 
   constructor(dir) {
-    this.#installationFile = path.join(dir, 'instalacao.json');
-    this.#sessionFile = path.join(dir, 'sessao.json');
+    this.#installationFile = path.join(dir, ACCOUNT_FILES.installation);
+    this.#sessionFile = path.join(dir, ACCOUNT_FILES.session);
   }
 
   /** Identifica esta instalação para o servidor. Não vem do hardware nem do Windows. */

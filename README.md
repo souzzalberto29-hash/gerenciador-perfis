@@ -1,4 +1,4 @@
-# Gerenciador de perfis
+# Ads Profiles
 
 Perfis de navegador isolados (cookies, logins e cache separados), com proxy por perfil, controlados por uma API local.
 
@@ -6,7 +6,7 @@ Perfis de navegador isolados (cookies, logins e cache separados), com proxy por 
 
 Baixe o instalador em https://github.com/souzzalberto29-hash/gerenciador-perfis-instaladores/releases/latest
 
-Os perfis ficam em `%APPDATA%\Gerenciador de Perfis\dados`. Atualizar ou desinstalar não apaga essa pasta.
+Os perfis ficam em `%APPDATA%\Gerenciador de Perfis\dados` (o nome antigo do programa, para quem já usava não perder nada). Atualizar ou desinstalar não apaga essa pasta.
 
 ## Rodar pelo código (Node.js 22 ou mais novo)
 
@@ -59,7 +59,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
 | `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
-| `GET /profiles/:id` | busca um |
+| `GET /profiles/:id` | busca um (senha do proxy escondida) |
 | `PUT /profiles/:id` | altera só os campos enviados |
 | `DELETE /profiles/:id` | manda para a lixeira (precisa estar fechado) |
 | `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
@@ -70,6 +70,14 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `POST /browsers/close-all` | fecha todos |
 | `GET /engine` | situação do navegador extra e andamento do download |
 | `POST /engine/download` | começa a baixar o navegador extra |
+| `GET /backup` | pasta, último backup, andamento e restaurações que dá para desfazer |
+| `PUT /backup/settings` | altera `destination`, `keep` (1 a 100) e `automatic` |
+| `POST /backup/run` | começa um backup; o andamento sai em `GET /backup` |
+| `GET /backup/list` e `GET /backup/list/:id` | backups guardados e os perfis de cada um |
+| `POST /backup/list/:id/restore` | devolve um perfil (`profile_id`) ou todos; quem ainda existe só é trocado com `{ "overwrite": true }` |
+| `POST /backup/undo/:id` | desfaz uma restauração |
+| `GET /secrets` | quantos proxies ainda estão sem criptografia e quais cópias antigas têm senhas |
+| `POST /secrets/delete-old-copies` | apaga as cópias antigas listadas em `names` |
 | `GET /proxies` e `GET /proxies/:id` | proxies com perfis, último teste e alertas, sem os segredos |
 | `POST /proxies` | cadastra (`proxy` em texto, ou `type`, `host`, `port`, `username`, `password`; mais `name`, `tags`, `rotation_url`) |
 | `PUT /proxies/:id` | altera só os campos enviados, para todos os perfis que usam |
@@ -110,15 +118,23 @@ O `npm run smoke` precisa de uma conta de teste em `SMOKE_EMAIL` e `SMOKE_PASSWO
 
 ## Navegador de cada perfil
 
-Em "Editar perfil", o campo **Navegador** tem duas opções:
+O campo **Navegador**, ao criar ou editar um perfil, tem duas opções:
 
-- **Padrão:** o Chromium que vem no programa.
-- **Fingerprint Chromium 158:** baixado uma vez (209 MB), pelo botão na mesma tela. Fica em `engines`, dentro da pasta de dados.
+- **Clearcote 158 (recomendado no Windows):** os sites não veem que é automatizado, e cada perfil tem tela,
+  processador, memória e placa de vídeo sorteados uma vez e mantidos. Em troca, recebe correções de segurança com atraso. É baixado uma vez (208 MB), só quando você clica em baixar: no campo
+  Navegador ou ao abrir o perfil. Fica em `engines`, dentro da pasta de dados.
+- **Padrão:** o Chromium que vem no programa. Os sites conseguem perceber que é automatizado.
+
+Nenhum dos dois tem o Widevine: Netflix, Spotify e parecidos não devem tocar.
+
+A recomendação vale só para perfil novo criado pela tela, no Windows e sem `BROWSER_ENGINE` no `.env`.
+`POST /profiles` sem `engine` continua criando no padrão, que é o que aceita automação.
+A tela avisa quando o Clearcote estiver 6 versões ou mais atrás do Chromium do programa.
 
 Um perfil já usado no padrão (161) não abre no 158, que é mais antigo: crie um perfil novo.
 O contrário funciona, mas não tem volta.
 
-Na API, `engine` aceita `playwright` ou `fingerprint-chromium`, e `engine_version` mostra a última versão que abriu o perfil.
+Na API, `engine` aceita `playwright` ou `clearcote`, e `engine_version` mostra a última versão que abriu o perfil.
 Medições e limites de cada um: `src/engine/README.md`.
 
 ## Fuso e idioma
@@ -151,10 +167,26 @@ Com `viewport` fixo, a janela fica maior que a tela informada aos sites. Prefira
 O programa não disfarça user-agent, placa de vídeo nem plataforma: os sites veem os valores do navegador.
 Exportações antigas continuam valendo: os campos que não existem mais são ignorados.
 
+## Backup
+
+Na tela **Backup**. Guarda os perfis com os logins, os proxies e as chaves, sozinho uma vez por dia com o programa ligado,
+e mantém os 7 últimos. Só o que mudou ocupa espaço novo (em disco NTFS).
+
+- **Pasta:** enquanto nenhuma for escolhida, `Backup do Ads Profiles`, na sua pasta de usuário. Ela fica no mesmo
+  disco: escolha um HD externo para se proteger de um disco que quebrar.
+- **Os logins só voltam neste PC, com o mesmo usuário do Windows.** Em outro PC, ou depois de formatar, voltam os perfis,
+  mas é preciso entrar de novo nos sites e digitar a senha dos proxies.
+- **Um perfil aberto na hora fica de fora** e continua valendo a cópia anterior dele. A tela mostra quais foram.
+- **Restaurar guarda o que havia por 7 dias**, para desfazer.
+- **Vale o limite do plano:** ao restaurar, o que passar dele fica de fora, e a tela avisa.
+- **Cada conta tem a própria pasta**, e não vê os backups de outra conta deste PC. A sessão da conta não vai no backup.
+- **Não compartilhe a pasta do backup:** ela contém os seus logins.
+
 ## Atualização do banco
 
 Quando uma versão nova muda o banco, ela antes grava uma cópia ao lado dele: `profiles.db.v0-<data>.bak`.
-A cópia contém as senhas dos proxies. Apague quando conferir que está tudo certo.
+Cópias de versões do banco anteriores à 9 têm as senhas em texto puro, inclusive a feita logo antes de o programa
+passar a criptografar. Confira se os proxies funcionam e apague pelo botão na tela Proxies.
 Uma versão antiga do programa não abre um banco já atualizado: para voltar, use a cópia.
 
 ## Conferir o fingerprint
@@ -189,10 +221,13 @@ npm run release   # publica
 
 ## Bom saber
 
-- **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Fingerprint Chromium, não.
-- **Perfis do mesmo PC mostram a mesma placa de vídeo, canvas, áudio e fontes**, como vários Chromes na mesma máquina. O que os separa é o proxy, os cookies, o fuso e o idioma.
+- **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Clearcote, não.
+- **Perfis do mesmo PC mostram o mesmo canvas, áudio e fontes**, os verdadeiros. No navegador padrão, também a mesma tela, processador, memória e placa. No Clearcote essas quatro variam, mas as combinações são limitadas e dois perfis podem repetir. O que mais os separa é o proxy, os cookies, o fuso e o idioma.
+- **A identidade respeita o PC** (marca da placa, escala da tela, notebook ou não). Levar o perfil para outro PC, ou ligar um monitor maior, pode mudá-la.
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
-- **Senhas de proxy ficam em texto puro** no banco, nas cópias `.bak` e em `GET /profiles/:id`. As listas e os logs não mostram. Não compartilhe a pasta `data/`.
-- **A exportação leva a senha do proxy, mas não leva cookies nem logins.** O perfil importado começa deslogado.
+- **A senha e o link de rotação dos proxies ficam criptografados** no banco. A chave fica em `proxies.key`, na pasta de dados, e só abre no mesmo usuário do mesmo Windows. Isso não protege de um programa malicioso rodando no seu usuário. Cookies e logins não entram nessa proteção.
+- **Em outro PC, em outro usuário ou depois de reinstalar o Windows**, o programa abre com os perfis, mas pede de novo a senha de cada proxy. Até lá, os perfis desses proxies não abrem.
+- **A API nunca devolve a senha do proxy.**
+- **A exportação leva a senha do proxy em texto puro, mas não leva cookies nem logins.** Guarde bem o arquivo. O perfil importado começa deslogado.
 - **A API só aceita esta máquina** e recusa chamadas vindas de sites. Para uma interface web, libere a origem em `ALLOWED_ORIGINS`.
 - **O instalador não tem assinatura digital.** O Windows pode mostrar "O Windows protegeu o computador": clique em "Mais informações" e "Executar assim mesmo".

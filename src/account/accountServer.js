@@ -24,10 +24,16 @@ export async function createAccountBackend(config, createBackend) {
     now: config.now,
     async onEnter({ empresa }) {
       const dir = companyDataDir(dataDir, empresa.id);
+      const owner = dir === dataDir;
       company = await createBackend({
         ...config,
         // A pasta principal pode ter sido configurada em outro lugar; as outras seguem o padrão.
-        ...(dir !== dataDir && { dbPath: path.join(dir, 'profiles.db'), profilesPath: path.join(dir, 'profiles') }),
+        ...(!owner && {
+          dbPath: path.join(dir, 'profiles.db'),
+          profilesPath: path.join(dir, 'profiles'),
+          backupPath: config.backupPath && `${config.backupPath} (${empresa.id.slice(0, 8)})`,
+        }),
+        company: { id: empresa.id, owner },
         enginesPath: config.enginesPath ?? path.join(dataDir, 'engines'), // navegadores baixados servem a todas
         maxProfiles: () => account.maxProfiles,
       });
@@ -67,7 +73,7 @@ export async function createAccountBackend(config, createBackend) {
     next();
   });
   // Quem acabou de aumentar o plano não espera a próxima confirmação. O limite em si é do ProfileManager.
-  app.post(['/profiles', '/trash/:id/restore'], async (req, res, next) => {
+  app.post(['/profiles', '/trash/:id/restore', '/backup/list/:id/restore', '/backup/undo/:id'], async (req, res, next) => {
     if (company?.profileManager.countProfiles() >= account.maxProfiles) await account.renew();
     next();
   });

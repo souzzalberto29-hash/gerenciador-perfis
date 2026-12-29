@@ -1,59 +1,67 @@
 # Motores de navegador
 
-Avaliação do [fingerprint-chromium](https://github.com/adryfish/fingerprint-chromium) (BSD-3), feita em 28/12/2026 num Windows 11 com placa Intel.
+O navegador recomendado é o [Clearcote](https://github.com/clearcotelabs/clearcote-browser) aberto (BSD-3), medido em
+29/12/2026 num notebook com Windows 11 e placa Intel. Ele substituiu o fingerprint-chromium, da mesma versão 158: abre
+as pastas que o outro usou, com os logins.
 
-**Recomendação: adotar com ressalvas**, como opção e não como padrão. Resolve os cinco problemas medidos, mas recebe correções de segurança tarde e não toca vídeo com DRM.
+## Por que trocou
 
-## Resultado
+| | Padrão (Playwright 161) | fingerprint-chromium 158 | Clearcote 158 | Chrome real 159 |
+|---|---|---|---|---|
+| Regras do laboratório | 41 de 45 | 43 de 45 | **46 de 48** | 47 de 47 |
+| `navigator.webdriver` | true | false | false | false |
+| Marca "Google Chrome" | não | sim | sim | sim |
+| Tela, processador, memória e placa por perfil | não | não, os disfarces se denunciam | **sim** | não |
+| WebGL e WebGPU citam o mesmo fabricante | sim | não, se ligado | sim | sim |
+| Canvas, imagem WebGL e áudio | reais | reais (disfarce desligado) | iguais aos do Chrome real | reais |
+| WebRTC preso ao proxy | sim | sim | sim | não testado |
+| Login ao reabrir | sim | sim | sim | não testado |
+| DRM Widevine e vozes do Google | não | não | **não** | sim |
 
-Medido em 28/12/2026 e, nas linhas de regras, canvas e texto, de novo em 29/12, já com as opções que o programa usa.
+Três regras são novas e só foram medidas no Clearcote e no Chrome. O Chrome tem uma a menos porque o fuso não é pedido a ele.
 
-| | Atual (Playwright 161) | Novo motor (158) | Chrome real (159) |
-|---|---|---|---|
-| Regras do laboratório | 41 de 45 | 43 de 45 | 44 de 44 |
-| `navigator.webdriver` | true | false | false |
-| Marca "Google Chrome" | não | sim | sim |
-| User-agent, marcas e cabeçalhos | contradizem se o user-agent é fixo | iguais | iguais |
-| Janela cabe na tela | sim | sim | sim |
-| Canvas e imagem WebGL entre perfis | iguais | iguais (disfarce desligado) | iguais |
-| Canvas e WebGL no mesmo perfil | estáveis | estáveis | estáveis |
-| Idioma e fuso do perfil | sim | sim | fuso não ajustável |
-| WebRTC preso ao proxy | sim | sim | não testado |
-| Proxy com senha, modo manual | não se aplica | sim, pela ponte local (testado com HTTP; SOCKS5 não) | não testado |
-| Login ao reabrir | sim | sim | não testado |
-| Extensão por `--load-extension` | não testado | sim | não carrega |
-| DRM Widevine | não | **não** | sim |
-| Vozes do Google | não | não | sim |
-| Sandbox do Windows | **desligada** | ligada | ligada |
-| RAM, uma aba do laboratório | 387 MB | 357 MB | 579 MB |
+## Identidade do perfil
 
-O Chrome tem uma regra a menos porque o fuso não é pedido a ele. A RAM é uma medição única por navegador, com a máquina carregada: serve só de ordem de grandeza.
+Sai da semente do perfil (coluna `seed`), pelas tabelas congeladas de `identity.js`, e não do sorteio do Clearcote, que pode
+mudar entre versões e sempre dá a mesma placa. Num notebook Intel são 16 computadores e 4 telas.
 
-## O que falhou
+O que um site consegue medir de verdade é lido do PC (`pc.js`) e respeitado:
 
-- **DRM:** o Widevine não existe no motor. Netflix, Spotify e parecidos não devem tocar.
-- **O ruído do canvas quebra texto e pode ser provado, por isso desligado aqui.** Com ele, `measureText` devolve 0,0007 em vez de 157,8 px, o que denuncia o motor e pode quebrar sites que desenham texto; e quem grava pixels conhecidos e lê de volta vê 73 a 100 valores trocados. O custo: canvas e imagem WebGL ficam **iguais entre os perfis da mesma máquina**.
-- **ClientRects, também desligado:** mudava a posição em cerca de 0,0006 px por perfil. É estável, mas um site consegue provar.
-- **Com tudo isso desligado, a semente quase não muda o que os sites veem.** Ela continua gravada e enviada ao motor, para valer se uma versão nova corrigir os disfarces.
-- **Disfarces que se denunciam, por isso desligados aqui:** placa de vídeo (WebGL diz NVIDIA, WebGPU diz Intel), áudio (devolve 44099,99 Hz quando se pedem 44100) e fontes (some a Tahoma). Com isso, placa, áudio e fontes ficam reais e **iguais entre os perfis da mesma máquina**.
-- **Núcleos sorteados** davam valores como 18 ou 26. Usamos o número real.
-- **Versão completa sorteada** vinha mais antiga que a do próprio motor. Usamos a versão real, lida da pasta do motor.
+- **Marca da placa:** desenho e limites são os da placa real, então a marca não muda. Só entram modelos da geração que o
+  motor declara no WebGPU. Marca desconhecida mostra a placa verdadeira.
+- **Escala da tela:** com 125%, uma borda de 1px mede 0,8px, diga o navegador o que disser.
+- **Tamanho da tela:** a declarada nunca é menor que a real, senão uma janela maximizada passaria dela.
+- **Notebook ou computador de mesa:** o site pode ver se há bateria.
 
-Não testado: instalar extensões pela Chrome Web Store, sites de verificação externos, assinatura TLS, contas reais e uso prolongado.
+Por isso a identidade pode mudar ao levar o perfil para outro PC ou ligar um monitor maior. Se o PC não puder ser lido, o
+perfil não abre (`PC_UNREADABLE`).
+
+## O que foi preciso contornar
+
+- **Tela passada opção por opção não chega ao CSS:** `device-width` continuava com outro valor. Tudo vai junto em
+  `--fingerprint-profile`.
+- **Geração da placa:** o Clearcote escreve `gen-12-lp`, e o Chrome escreve `gen-12lp`. Enviamos a do Chrome.
+- **Ruído:** `--disable-canvas-noise` sozinho ainda altera a imagem do WebGL. Vai junto com `--disable-fingerprint-noise`.
+  O custo: canvas, áudio e fontes ficam **iguais entre os perfis da mesma máquina**.
+
+Não testado: PCs com placa AMD (os nomes das placas e `rdna-2` seguem o formato do Chrome, mas não foram conferidos num
+deles) ou só NVIDIA, sites de verificação externos, contas reais, extensões pela Chrome Web Store e uso prolongado.
 
 ## Segurança e confiança
 
-- O 158.0.8127.107 saiu no Chrome em 01/12 e neste motor em 26/12: **25 dias de atraso**. Nesse dia o Chrome já estava no 159, com pelo menos 252 correções a mais (236 em 15/12, 22 delas críticas, e 16 em 17/12). As datas do Chrome vêm da imprensa especializada, não do blog do Google.
-- Entre as últimas versões do motor passaram 66, 114, 103 e 85 dias.
-- O executável **não é assinado**, e o código da versão atual só é publicado quando sai a seguinte. O mantenedor é uma pessoa e avisa que não dá suporte.
-- SHA-256 do `ungoogled-chromium_158.0.8127.107-1.1_windows_x64.zip`, igual ao informado pelo GitHub:
-  `c075b5a28cb07cf1729bd3d85768c8839b839b4202d70e50a030ac41b367056f`
+- Está no 158 enquanto o Chrome já está no 159: **recebe correções de segurança com atraso**. É uma versão de testes
+  (`v0.1.0-pre.27`), de um projeto pequeno.
+- Parado, não fez contato externo em 25 segundos de medição.
+- A assinatura GPG do pacote foi conferida com a chave publicada pelo projeto. O programa confere o SHA-256 do
+  `clearcote-158.0.8127.107-windows-x64.zip` antes de instalar:
+  `29f76d1b510ab728084f69bff1e0679b3e5ca57a86c4c245c3fc34d7f10d206e`
+- O Clearcote licenciado, mais novo, não pode ser repassado a clientes. A biblioteca `clearcote-profiles` é GPL-3: não embutir.
 
 ## Usar
 
 ```js
 const engine = createEngine({
-  name: 'fingerprint-chromium', // ou 'playwright' (padrão) ou 'chromium-manual'
+  name: 'clearcote', // ou 'playwright' (padrão) ou 'chromium-manual'
   executablePath, version: '158.0.8127.107', language: 'pt-BR',
 });
 new BrowserLauncher({ engine });
@@ -62,14 +70,17 @@ new BrowserLauncher({ engine });
 - O navegador é escolhido em cada perfil. No `.env`, `BROWSER_ENGINE` define o dos perfis novos e
   `BROWSER_ENGINE_PATH` usa um motor já baixado, sem download.
 - O fechamento espera até 60 s antes de forçar: com o PC sobrecarregado já levou 34 s.
-- **Perfis já usados no Chromium 161 não abrem no motor 158**, que é mais antigo: a janela trava. O aplicativo recusa com `PROFILE_FROM_NEWER_BROWSER`. O login não se perde; ele volta ao reabrir no motor antigo. Use o novo motor em perfis novos.
+- **Perfis já usados no Chromium 161 não abrem no 158**, que é mais antigo: a janela trava. O aplicativo recusa com
+  `PROFILE_FROM_NEWER_BROWSER`. O login não se perde; ele volta ao reabrir no navegador antigo.
 - No modo manual não há contexto do Playwright: `getContext()` responde `NO_AUTOMATION`, e `npm run check` não funciona nele.
-- A identidade sai da semente do perfil (coluna `seed`), que vai junto na exportação. Importar mantém a identidade; se outro perfil daqui já a usa, inclusive na lixeira, a cópia recebe outra e o resultado avisa em `warnings`. A semente não pode ser alterada.
-- `chromium-manual` não abre o Chromium da pasta do Playwright: falta nela a permissão que a sandbox do Windows exige (`icacls <pasta> /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T`).
+- A semente vai junto na exportação. Importar mantém a identidade; se outro perfil daqui já a usa, inclusive na lixeira, a
+  cópia recebe outra e o resultado avisa em `warnings`. A semente não pode ser alterada.
+- `chromium-manual` não abre o Chromium da pasta do Playwright: falta nela a permissão que a sandbox do Windows exige
+  (`icacls <pasta> /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T`).
 
 ## Laboratório
 
 ```bash
 MOTOR_PATH=/caminho/chrome.exe node src/engine/lab/run.js atual chrome produto:perfil-a
-HEADED=1 MOTOR_PATH=/caminho/chrome.exe node --test test/engine.manual.test.js
+HEADED=1 MOTOR_PATH=/caminho/chrome.exe node --test test/engine.manual.test.js test/seed.manual.test.js
 ```

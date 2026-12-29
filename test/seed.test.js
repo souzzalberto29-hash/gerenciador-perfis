@@ -106,7 +106,7 @@ test('PUT não troca a semente; devolver a mesma junto com outra mudança pode',
 
 test('motor recusa perfil sem semente, e a explicação chega a quem pediu', { skip: process.platform !== 'win32' }, async () => {
   // Aponta para um executável que não existe: se tentasse abrir, o erro seria outro.
-  const engine = createEngine({ name: 'fingerprint-chromium', executablePath: 'C:/nao-existe/chrome.exe', version: '158.0.0.0' });
+  const engine = createEngine({ name: 'clearcote', executablePath: 'C:/nao-existe/chrome.exe', version: '158.0.0.0' });
   const launcher = new BrowserLauncher({ engine });
   for (const seed of [undefined, null, 0, '42']) {
     const profile = { id: 'p', name: 'p', seed, proxy: null, userDataDir: 'C:/nao-existe/perfil', fingerprint_config: buildFingerprint() };

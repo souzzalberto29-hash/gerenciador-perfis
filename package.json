@@ -1,7 +1,7 @@
 {
   "name": "gerenciador-perfis",
   "version": "1.0.0",
-  "description": "Gerenciador de perfis de navegador isolados (core + API local)",
+  "description": "Ads Profiles: perfis de navegador isolados",
   "private": true,
   "type": "module",
   "main": "electron/main.js",
@@ -32,10 +32,10 @@
     "electron": "^45.8.2",
     "electron-builder": "^26.18.0"
   },
-  "author": "Gerenciador de Perfis",
+  "author": "Ads Profiles",
   "build": {
     "appId": "com.gerenciadorperfis.app",
-    "productName": "Gerenciador de Perfis",
+    "productName": "Ads Profiles",
     "npmRebuild": false,
     "files": [
       "electron/**",
@@ -64,8 +64,8 @@
     "nsis": {
       "oneClick": true,
       "perMachine": false,
-      "shortcutName": "Gerenciador de Perfis",
-      "artifactName": "Gerenciador-de-Perfis-Setup-${version}.${ext}",
+      "shortcutName": "Ads Profiles",
+      "artifactName": "Ads-Profiles-Setup-${version}.${ext}",
       "installerLanguages": [
         "pt_BR"
       ],

@@ -4,6 +4,15 @@ import { loadConfig } from '../src/config.js';
 import { logger } from '../src/utils/logger.js';
 import { startUpdater } from './updater.js';
 
+/**
+ * O programa já se chamou assim, e o Windows escolhe a pasta de dados pelo nome dele. Mudar esta linha
+ * faria os perfis de todo mundo sumirem da tela.
+ */
+const DATA_FOLDER = 'Gerenciador de Perfis';
+if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
+  app.setPath('userData', path.join(app.getPath('appData'), DATA_FOLDER));
+}
+
 let backend = null;
 let mainWindow = null;
 let stopped = false;
@@ -14,6 +23,14 @@ async function stopBackend() {
   stopped = true;
   const { failed } = (await backend?.stop()) ?? { failed: [] };
   if (failed.length) logger.error('Não fecharam direito', failed);
+}
+
+/** Janela do Windows para escolher a pasta do backup. Devolve null se cancelar. */
+async function pickFolder() {
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Pasta do backup', properties: ['openDirectory', 'createDirectory'],
+  });
+  return filePaths[0] ?? null;
 }
 
 function createWindow(url, accountUrl) {
@@ -70,6 +87,7 @@ async function start() {
   backend = await startServer({
     ...config,
     logPath: path.join(dataRoot, 'logs', 'app.log'),
+    pickFolder,
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
   await createWindow(backend.url, config.account?.url);

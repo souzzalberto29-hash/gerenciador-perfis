@@ -1,4 +1,4 @@
-import { ManualEngine, fingerprintChromiumArgs } from './ManualEngine.js';
+import { ManualEngine, clearcoteArgs } from './ManualEngine.js';
 import { PlaywrightEngine } from './PlaywrightEngine.js';
 
 /**
@@ -14,8 +14,8 @@ export function createEngine({ name = 'playwright', executablePath, version, hea
   switch (name) {
     case 'playwright':
       return new PlaywrightEngine({ headless, channel, language });
-    case 'fingerprint-chromium':
-      return new ManualEngine({ name, executablePath, version, language, profileArgs: fingerprintChromiumArgs });
+    case 'clearcote':
+      return new ManualEngine({ name, executablePath, version, language, profileArgs: clearcoteArgs });
     case 'chromium-manual': // qualquer Chromium ou o Chrome instalado, sem automação
       return new ManualEngine({ name, executablePath, language });
     default:

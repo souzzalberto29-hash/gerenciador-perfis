@@ -14,7 +14,7 @@ const { SMOKE_EMAIL, SMOKE_PASSWORD } = process.env;
 if (!SMOKE_EMAIL || !SMOKE_PASSWORD) throw new Error('Defina SMOKE_EMAIL e SMOKE_PASSWORD com uma conta de teste');
 
 const executablePath = process.argv[2]
-  ?? fileURLToPath(new URL('../dist/win-unpacked/Gerenciador de Perfis.exe', import.meta.url));
+  ?? fileURLToPath(new URL('../dist/win-unpacked/Ads Profiles.exe', import.meta.url));
 const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'perfis-app-'));
 const app = await _electron.launch({ executablePath, args: [`--user-data-dir=${dataDir}`], timeout: 60000 });
 try {

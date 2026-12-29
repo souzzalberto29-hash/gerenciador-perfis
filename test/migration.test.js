@@ -7,6 +7,7 @@ import Database from 'better-sqlite3';
 import { DEFAULT_FINGERPRINT } from '../src/core/fingerprint.js';
 import { openDatabase } from '../src/db/database.js';
 import { MIGRATIONS } from '../src/db/migrations/index.js';
+import { up as toClearcote } from '../src/db/migrations/010-clearcote.js';
 import { seedFromProfileId } from '../src/engine/seed.js';
 import { ProxyStore } from '../src/proxy/ProxyStore.js';
 import { startTestBackend } from './helpers.js';
@@ -103,4 +104,13 @@ test('banco novo não gera cópia; banco de versão futura é recusado', (t) => 
   db.close();
   assert.deepEqual(fs.readdirSync(dir).filter((f) => f.startsWith('novo.db.v')), []);
   assert.throws(() => openDatabase(dbPath), /versão mais nova/);
+});
+
+test('migração do Clearcote: só troca o nome do navegador antigo, inclusive na lixeira', () => {
+  const db = new Database(':memory:');
+  db.exec(`CREATE TABLE profiles (id TEXT, engine TEXT, deleted_at TEXT);
+    INSERT INTO profiles VALUES ('a', 'fingerprint-chromium', NULL), ('b', 'playwright', NULL), ('c', 'fingerprint-chromium', '2026-12-29')`);
+  toClearcote(db);
+  assert.deepEqual(db.prepare('SELECT engine FROM profiles ORDER BY id').pluck().all(), ['clearcote', 'playwright', 'clearcote']);
+  db.close();
 });

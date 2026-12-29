@@ -11,7 +11,7 @@ const root = fileURLToPath(new URL('..', import.meta.url));
 const pkg = JSON.parse(fs.readFileSync(`${root}/package.json`, 'utf8'));
 const { owner, repo } = pkg.build.publish;
 const tag = `v${pkg.version}`;
-const installer = `dist/Gerenciador-de-Perfis-Setup-${pkg.version}.exe`;
+const installer = `dist/Ads-Profiles-Setup-${pkg.version}.exe`;
 const files = [installer, `${installer}.blockmap`, 'dist/latest.yml'];
 
 for (const file of files) {
