@@ -1,6 +1,6 @@
 /**
  * O proxy cai com o perfil aberto: a página dá erro e o navegador não tenta sair direto.
- * Quem confere é o netstat, não o navegador. O fingerprint-chromium abre janela: HEADED=1 e MOTOR_PATH.
+ * Quem confere é o netstat, não o navegador. O clearcote abre janela: HEADED=1 e MOTOR_PATH.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -21,7 +21,7 @@ const SITE = 'http://198.51.100.7/';
 const windows = process.platform === 'win32';
 const engines = [
   { options: { name: 'playwright', headless: true }, skip: !windows },
-  { options: { name: 'fingerprint-chromium', executablePath: process.env.MOTOR_PATH }, skip: !windows || process.env.HEADED !== '1' || !process.env.MOTOR_PATH },
+  { options: { name: 'clearcote', executablePath: process.env.MOTOR_PATH }, skip: !windows || process.env.HEADED !== '1' || !process.env.MOTOR_PATH },
 ];
 
 /** Abre o navegador e devolve como pedir o site e a lista de processos dele. */

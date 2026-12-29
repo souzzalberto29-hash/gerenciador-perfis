@@ -1,6 +1,6 @@
 /**
  * O login volta mesmo? Com navegador de verdade, depois de apagar o perfil de vez.
- * O padrão roda sempre (com janela se HEADED=1); o fingerprint-chromium só com HEADED=1 e MOTOR_PATH.
+ * O padrão roda sempre (com janela se HEADED=1); o Clearcote só com HEADED=1 e MOTOR_PATH.
  */
 import assert from 'node:assert/strict';
 import { once } from 'node:events';

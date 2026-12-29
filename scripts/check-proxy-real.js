@@ -5,7 +5,7 @@
  *   MOTOR_PATH=.../chrome.exe node scripts/check-proxy-real.js <arquivo> [opções]
  *
  * <arquivo>: um proxy por linha, nos formatos do README. Nada dele aparece na tela.
- *   --engine=playwright | fingerprint-chromium   só um navegador
+ *   --engine=playwright | clearcote   só um navegador
  *   --type=http | socks5                         só um tipo de proxy
  *   --control   abre também sem proxy, para provar que as medições enxergam um vazamento
  *   --site      abre também a página do ipleak.net, que tenta o WebRTC por fora (só no navegador padrão)
@@ -37,7 +37,7 @@ import { parseProxyLine } from '../src/proxy/proxyInput.js';
 import { logger } from '../src/utils/logger.js';
 import { formatProxy } from '../src/utils/proxy.js';
 
-const LABEL = { [DEFAULT_ENGINE]: 'Padrão', [FINGERPRINT_ENGINE]: 'Fingerprint' };
+const LABEL = { [DEFAULT_ENGINE]: 'Padrão', [FINGERPRINT_ENGINE]: 'Clearcote' };
 /** Dizem o IP de quem pergunta e deixam a página ler. O segundo só existe em IPv6. */
 const SITE = 'https://ipleak.net/json/';
 const SITE_V6 = 'https://ipv6.ipleak.net/json/';
@@ -275,7 +275,7 @@ async function main() {
       add('vê meu IPv6', Boolean(v6.text) && mine.includes(parseLookup(v6.text).ip));
       add('WebRTC aparece', rtc.candidates.length > 0, `${rtc.candidates.length} candidatos, ${session.lab.stunPackets} pacotes; meu IP em ${mentions(JSON.stringify(rtc), mine).length}`);
       for (const [name, resolvers] of Object.entries(dns)) {
-        // O Fingerprint ignora a dica até sem proxy: nele, "ninguém consultou" não prova nada.
+        // O Clearcote ignora a dica até sem proxy: nele, "ninguém consultou" não prova nada.
         const ignored = engine === FINGERPRINT_ENGINE && name === 'dns-prefetch' && !resolvers.length;
         add(`DNS (${name}) aparece`, ignored || resolvers.some((r) => myResolvers.has(r.asn)), ignored ? 'este navegador ignora a dica' : `${resolvers.length} consultas`);
       }
