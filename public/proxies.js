@@ -12,6 +12,8 @@ let proxies = [];
 let lastSnapshot = '';
 let editing = null;
 let testingAll = false;
+/** Cópias do banco com senhas em texto puro, como a tela mostrou por último. */
+let oldCopies = [];
 /** id -> texto mostrado enquanto o pedido não termina */
 const busy = new Map();
 
@@ -86,7 +88,22 @@ function render() {
   else $('proxy-empty').textContent = proxies.length ? 'Nenhum proxy com esse filtro.' : 'Nenhum proxy ainda. Clique em "Importar lista".';
 }
 
+const isUnreadable = (proxy) => proxy.alerts.some((alert) => alert.type === 'PASSWORD_UNREADABLE');
+
+function renderSecrets({ unprotected, old_copies: copies }) {
+  oldCopies = copies;
+  $('unprotected').hidden = !unprotected;
+  $('unprotected').textContent = `${unprotected} proxy(s) ainda com a senha sem criptografia: o Windows não conseguiu criar a chave. Feche e abra o programa para tentar de novo.`;
+  $('old-copies').hidden = !copies.length;
+  if (!copies.length) return;
+  const newest = new Date(copies[0].created_at).toLocaleString('pt-BR');
+  $('old-copies-text').textContent = `${copies.length} cópia(s) antiga(s) do banco podem ter senhas de proxy sem criptografia. `
+    + `A mais nova é de ${newest}. O programa faz uma cópia antes de cada atualização do banco, inclusive da que passou a criptografar as senhas. `
+    + 'Confira se os proxies funcionam e depois apague.';
+}
+
 export async function refreshProxies() {
+  renderSecrets(await api('GET', '/secrets'));
   const snapshot = JSON.stringify(await loadProxies());
   if (snapshot === lastSnapshot) return;
   lastSnapshot = snapshot;
@@ -125,7 +142,7 @@ async function testAll() {
     return render();
   }
   testingAll = true;
-  const queue = visibleProxies().map((p) => p.id);
+  const queue = visibleProxies().filter((p) => !isUnreadable(p)).map((p) => p.id); // sem a senha não há o que testar
   const worker = async () => {
     while (testingAll && queue.length) {
       if (!(await test(queue.shift()))) testingAll = false;
@@ -144,7 +161,7 @@ function openProxyEditor(proxy) {
   for (const name of ['type', 'host', 'port', 'username', 'name']) fields[name].value = proxy?.[name] ?? (name === 'type' ? 'http' : '');
   fields.tags.value = proxy?.tags.join(', ') ?? '';
   // Os segredos não voltam do servidor: só dá para trocar ou manter.
-  fields.password.placeholder = proxy?.has_password ? 'Guardada. Vazio mantém.' : '';
+  fields.password.placeholder = proxy && isUnreadable(proxy) ? 'Ilegível. Digite de novo.' : proxy?.has_password ? 'Guardada. Vazio mantém.' : '';
   fields.rotation_url.placeholder = proxy?.has_rotation_url ? 'Guardado. Vazio mantém.' : 'https://';
   $('clear-rotation').hidden = !proxy?.has_rotation_url;
   showError($('proxy-form-error'), null);
@@ -225,6 +242,12 @@ $('proxy-rows').addEventListener('click', (event) => {
   else if (confirm(`Apagar o proxy ${proxyName(proxy)}?`)) runOnProxy(id, 'Apagando...', () => api('DELETE', `/proxies/${id}`));
 });
 
+$('delete-old-copies').addEventListener('click', () => {
+  const names = oldCopies.map((copy) => copy.name); // só as que a pessoa viu
+  const warning = proxies.some(isUnreadable) ? ' ATENÇÃO: há proxies com a senha ilegível, e estas cópias podem ser o único lugar com ela.' : '';
+  if (!confirm(`Apagar ${names.length} cópia(s) antiga(s) do banco? Sem elas não dá para voltar à versão anterior do programa. Não tem volta.${warning}`)) return;
+  run(() => api('POST', '/secrets/delete-old-copies', { names }));
+});
 $('new-proxy').addEventListener('click', () => openProxyEditor(null));
 $('test-all').addEventListener('click', testAll);
 $('proxy-search').addEventListener('input', render);

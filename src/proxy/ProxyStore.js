@@ -1,11 +1,11 @@
 import { v4 as uuidv4 } from 'uuid';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { formatProxy } from '../utils/proxy.js';
+import { formatProxy, PASSWORD_MASK } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
 import { findAlerts } from './alerts.js';
 import { normalizeConnection, normalizeProxyName, normalizeRotationUrl, parseProxyLine } from './proxyInput.js';
-import { createProxySecrets } from './secrets.js';
+import { openSecrets, SecretUnreadableError } from './secrets.js';
 
 export const MAX_IMPORT_LINES = 5000;
 
@@ -30,7 +30,7 @@ export class ProxyStore {
 
   constructor(db) {
     this.#db = db;
-    this.#secrets = createProxySecrets(db);
+    this.#secrets = openSecrets(db);
     this.#sql = {
       all: db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM proxies ORDER BY created_at DESC, rowid DESC`),
       byId: db.prepare(`SELECT ${PUBLIC_COLUMNS} FROM proxies WHERE id = ?`),
@@ -75,10 +75,10 @@ export class ProxyStore {
     return this.#describe([this.#row(id)])[0];
   }
 
-  /** Dados para conectar, com a senha. Não devolva pela API nem escreva em log. */
+  /** Dados para conectar, com a senha. Não devolva pela API nem escreva em log. Lança SecretUnreadableError. */
   getConnection(id) {
     const { type, host, port, username } = this.#row(id);
-    return { type, host, port, username, password: this.#secrets.read(id).password };
+    return { type, host, port, username, password: this.#secrets.password(id) };
   }
 
   /** O campo "proxy" dos perfis: texto completo, com a senha. */
@@ -86,10 +86,23 @@ export class ProxyStore {
     return formatProxy(this.getConnection(id));
   }
 
+  /**
+   * O mesmo texto para montar um perfil. Senha ilegível não é "sem proxy": o texto vem com ela
+   * escondida, e `unreadable` impede o perfil de abrir.
+   */
+  readText(id) {
+    try {
+      return { text: this.getText(id), unreadable: false };
+    } catch (error) {
+      if (!(error instanceof SecretUnreadableError)) throw error;
+      return { text: formatProxy({ ...this.#row(id), password: PASSWORD_MASK }), unreadable: true };
+    }
+  }
+
   /** Segredo: não devolva pela API nem escreva em log. */
   getRotationUrl(id) {
     this.#row(id);
-    return this.#secrets.read(id).rotationUrl;
+    return this.#secrets.rotationUrl(id);
   }
 
   /** Aceita "proxy" (texto) ou os campos separados. */
@@ -117,15 +130,15 @@ export class ProxyStore {
     if ([type, host, port, username, password, name, tags, rotationUrl].every((value) => value === undefined)) {
       throw new ValidationError('Envie ao menos um campo do proxy');
     }
-    const before = this.getConnection(id);
     // Tirar o usuário tira também a senha guardada, que não serve sem ele.
-    const keptPassword = username === null || username === '' ? null : before.password;
+    const keptPassword = () => (username === null || username === '' ? null : this.#secrets.password(id));
     const connection = normalizeConnection({
-      type: type ?? before.type,
-      host: host ?? before.host,
-      port: port ?? before.port,
-      username: username === undefined ? before.username : username,
-      password: password === undefined ? keptPassword : password,
+      type: type ?? current.type,
+      host: host ?? current.host,
+      port: port ?? current.port,
+      username: username === undefined ? current.username : username,
+      // A guardada só é lida se for preciso: se estiver ilegível, basta enviar outra.
+      password: password === undefined ? keptPassword() : password,
     });
     const next = {
       name: name === undefined ? current.name : normalizeProxyName(name),
@@ -138,7 +151,9 @@ export class ProxyStore {
     this.#db.transaction(() => {
       const { password: newPassword, ...address } = connection;
       this.#sql.update.run({ id, ...address, ...next, now: new Date().toISOString() });
-      this.#secrets.write(id, { password: newPassword, rotationUrl: newRotationUrl });
+      this.#secrets.write(id, {
+        password: this.#secrets.hasPassword(id, newPassword) ? undefined : newPassword, rotationUrl: newRotationUrl,
+      });
       // Outro endereço ou outra conta: o IP e o país do teste antigo não valem mais.
       if (same !== id) this.#sql.clearResults.run(id);
     })();
@@ -219,7 +234,7 @@ export class ProxyStore {
 
   #findSame(connection) {
     const { password, ...address } = connection;
-    return this.#sql.sameAddress.all(address).find(({ id }) => this.#secrets.read(id).password === password)?.id;
+    return this.#sql.sameAddress.all(address).find(({ id }) => this.#secrets.hasPassword(id, password))?.id;
   }
 
   #insert({ password, ...address }, { name = '', tags = [], rotationUrl = null } = {}) {
@@ -243,7 +258,7 @@ export class ProxyStore {
       has_rotation_url: Boolean(row.has_rotation_url),
       last_test_ok: row.last_test_ok === null ? null : Boolean(row.last_test_ok),
       profiles: (usedBy.get(row.id) ?? []).map(({ id, name }) => ({ id, name })),
-      alerts: alerts.get(row.id) ?? [],
+      alerts: [...this.#secrets.alerts(row.id), ...(alerts.get(row.id) ?? [])],
     }));
   }
 }

@@ -39,7 +39,7 @@ export async function startServer(config) {
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage,
   });
-  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, allowedOrigins: config.allowedOrigins });
+  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins: config.allowedOrigins });
 
   const server = app.listen(config.port, config.host);
   try {

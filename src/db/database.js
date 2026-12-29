@@ -1,12 +1,16 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { prepareSecrets } from '../proxy/secrets.js';
 import { logger } from '../utils/logger.js';
 import { MIGRATIONS } from './migrations/index.js';
 
+/** Criar a chave dos segredos pode levar alguns segundos, e outra cópia do programa precisa esperar. */
+const BUSY_TIMEOUT_MS = 20000;
+
 const readVersion = (db) => db.pragma('user_version', { simple: true });
 
-/** Cópia exata do banco, ao lado dele. Contém as senhas, como o original. */
+/** Cópia exata do banco, ao lado dele. Até a versão 8, contém as senhas em texto puro (ver oldCopies.js). */
 function backup(db, dbPath, version) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = `${dbPath}.v${version}-${stamp}.bak`;
@@ -36,11 +40,13 @@ function migrate(db, dbPath) {
 /** Abre (ou cria) o banco e aplica as migrações que faltam. */
 export function openDatabase(dbPath) {
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  const db = new Database(dbPath);
+  const db = new Database(dbPath, { timeout: BUSY_TIMEOUT_MS });
   try {
     db.pragma('journal_mode = WAL');
     db.pragma('foreign_keys = ON');
+    db.pragma('secure_delete = ON'); // o que é apagado ou trocado vira zeros no arquivo
     migrate(db, dbPath);
+    prepareSecrets(db);
     return db;
   } catch (error) {
     db.close();

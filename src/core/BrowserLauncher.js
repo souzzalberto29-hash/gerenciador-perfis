@@ -2,10 +2,19 @@ import { createEngine } from '../engine/index.js';
 import { DEFAULT_ENGINE } from '../engine/names.js';
 import { BrowserLaunchError, ConflictError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { parseProxy } from '../utils/proxy.js';
+import { parseProxy, PASSWORD_MASK } from '../utils/proxy.js';
 
 /** Tempo para confirmar que a última aba fechou mesmo (e não foi só trocada por outra). */
 const LAST_PAGE_GRACE_MS = 500;
+
+/** Última barreira: perfil com proxy nunca sai pelo IP real nem tenta com a senha escondida. */
+function readProxy(profile) {
+  const proxy = parseProxy(profile.proxy);
+  if (profile.proxy_unreadable || proxy?.password === PASSWORD_MASK || (profile.proxy_id && !proxy)) {
+    throw new ConflictError('O proxy deste perfil está sem a senha, e o perfil não foi aberto. Digite a senha de novo em Proxies.', 'PROXY_SECRET_UNREADABLE');
+  }
+  return proxy;
+}
 
 /** Abre e fecha os navegadores, um por perfil, respeitando o limite de abertos. */
 export class BrowserLauncher {
@@ -109,8 +118,9 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
+      const proxy = readProxy(profile);
       const engine = await this.#getEngine(profile.engine ?? DEFAULT_ENGINE);
-      entry.session = await engine.launch(profile, { proxy: parseProxy(profile.proxy) });
+      entry.session = await engine.launch(profile, { proxy });
       entry.status = 'open';
       entry.openedAt = new Date().toISOString();
       this.#watch(profile.id, entry);

@@ -83,7 +83,7 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
   // E o programa inteiro funciona com ele.
   const { api } = await startTestBackend(t, { dbPath: old.dbPath, profilesPath: path.join(old.dir, 'profiles') });
   assert.equal((await api('GET', '/profiles')).body.length, OLD_PROXIES.length);
-  assert.equal((await api('GET', '/profiles/id2')).body.proxy, OLD_PROXIES[2]);
+  assert.equal((await api('GET', '/profiles/id2')).body.proxy, '1.2.3.4:80:maria:********');
 });
 
 test('proxy ilegível interrompe a migração sem mudar nada e sem mostrar o valor', (t) => {
