@@ -7,7 +7,7 @@ import { ProxyStore } from '../proxy/ProxyStore.js';
 import { maskProxy, parseProxy } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
 import { DEFAULT_ENGINE, normalizeEngine } from '../engine/names.js';
-import { buildFingerprint } from './fingerprint.js';
+import { buildFingerprint, withoutRemovedFields } from './fingerprint.js';
 
 function normalizeName(name) {
   if (typeof name !== 'string' || !name.trim()) throw new ValidationError('name é obrigatório');
@@ -244,10 +244,13 @@ export class ProfileManager {
   /**
    * Cria um perfil novo a partir do JSON do exportProfile (texto ou objeto).
    * O novo perfil recebe id, pasta e datas próprios; os do JSON são ignorados.
+   * Exportações antigas trazem campos de fingerprint que não existem mais: também são ignorados.
    */
   async importProfile(jsonData) {
     const { name, proxy, fingerprint_config, tags, group_name, notes, engine } = readImportData(jsonData);
-    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes, engine });
+    const profile = await this.createProfile(name, proxy, {
+      fingerprint_config: withoutRemovedFields(fingerprint_config), tags, group_name, notes, engine,
+    });
     logger.info('Perfil importado', { id: profile.id });
     return profile;
   }

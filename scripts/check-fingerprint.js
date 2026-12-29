@@ -1,11 +1,11 @@
 /**
- * Abre um perfil e confere se o fingerprint salvo é o que os sites enxergam.
+ * Abre um perfil e confere se os sites enxergam o que ele pede: idioma, fuso, tela e WebRTC.
  *
  *   npm run check                 perfil temporário com o fingerprint padrão
  *   npm run check -- <id>         um perfil seu (precisa estar fechado)
  *   npm run check -- <id> --hidden   sem mostrar a janela
  *
- * Sai com código 1 se algum campo não bater.
+ * Sai com código 1 se algum campo não bater. Limitação conhecida aparece, mas não conta como falha.
  */
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -52,11 +52,14 @@ async function main() {
     });
 
     console.log(`\nPerfil: ${profile.name}\n`);
-    for (const { field, expected, actual, ok } of results) {
-      console.log(`${ok ? 'OK   ' : 'FALHA'} ${field}: ${actual}${ok ? '' : `\n        esperado: ${expected}`}`);
+    for (const { field, expected, actual, ok, known, note } of results) {
+      const label = known ? 'LIMITAÇÃO CONHECIDA' : ok ? 'OK   ' : 'FALHA';
+      console.log(`${label} ${field}: ${actual}${note ? ` (${note})` : ''}${ok ? '' : `\n        esperado: ${expected}`}`);
     }
-    const failed = results.filter((r) => !r.ok).length;
-    console.log(`\n${results.length - failed} de ${results.length} campos corretos.`);
+    const failed = results.filter((r) => !r.ok && !r.known).length;
+    const known = results.filter((r) => r.known).length;
+    const count = results.length - failed - known;
+    console.log(`\n${count} de ${results.length} corretos, ${failed} com falha, ${known} com limitação conhecida.`);
     if (!profile.proxy) console.log('WebRTC não conferido: este perfil não tem proxy.');
     if (failed) process.exitCode = 1;
   } finally {

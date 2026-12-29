@@ -19,12 +19,12 @@ test('semente: fixa por perfil, diferente entre perfis, cabe em 32 bits', () => 
 test('opções do motor: idioma e fuso do perfil, nunca automação nem outro sistema', () => {
   assert.equal(acceptLanguages('pt-BR'), 'pt-BR,pt,en-US,en');
   assert.equal(acceptLanguages('en-US'), 'en-US,en');
-  const profile = { id: 'x', fingerprint_config: buildFingerprint({ platform: 'MacIntel', userAgent: 'UA/1', timezoneId: 'Asia/Tokyo' }) };
+  const profile = { id: 'x', fingerprint_config: buildFingerprint({ timezoneId: 'Asia/Tokyo' }) };
   const args = fingerprintChromiumArgs(profile, { language: 'fr-FR' });
   assert.ok(args.includes('--timezone=Asia/Tokyo'));
   assert.ok(args.includes('--accept-lang=fr-FR,fr,en-US,en'));
   assert.ok(args.includes('--fingerprint-platform=windows'));
-  assert.ok(!args.some((a) => /automation|remote-debugging|UA\/1|mac/i.test(a)));
+  assert.ok(!args.some((a) => /automation|remote-debugging|user-agent|mac/i.test(a)));
 });
 
 test('createEngine recusa motor desconhecido e motor manual sem caminho', () => {

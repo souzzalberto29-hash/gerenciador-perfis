@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test, { after } from 'node:test';
 import Database from 'better-sqlite3';
+import { DEFAULT_FINGERPRINT } from '../src/core/fingerprint.js';
 import { openDatabase } from '../src/db/database.js';
 import { MIGRATIONS } from '../src/db/migrations/index.js';
 import { ProxyStore } from '../src/proxy/ProxyStore.js';
@@ -54,7 +55,11 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
       assert.equal(row.id, `id${number - 1}`); // numerados na ordem de criação
       return { ...row, proxy: id && store.getText(id) };
     });
-  const expected = old.rows.map((row) => ({ ...row, proxy: row.proxy && row.proxy.replace('Gate.Site.com', 'gate.site.com') }));
+  const expected = old.rows.map((row) => ({
+    ...row,
+    proxy: row.proxy && row.proxy.replace('Gate.Site.com', 'gate.site.com'),
+    fingerprint_config: JSON.stringify(DEFAULT_FINGERPRINT), // o user-agent não existe mais
+  }));
   assert.deepEqual(migrated, expected);
   assert.equal(store.list().length, 4); // o repetido virou um só; a mesma conta com outra senha, não
   assert.deepEqual(db.pragma('foreign_key_check'), []);
