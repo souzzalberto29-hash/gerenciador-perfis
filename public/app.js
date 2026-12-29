@@ -1,3 +1,4 @@
+import { engineChange, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies } from './proxies.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
 
@@ -294,6 +295,7 @@ async function openEditor(id) {
   if (id) await refresh(); // a outra tela pode ter acabado de trocar o proxy
   const profile = profiles.find((p) => p.id === id);
   await fillProxyOptions(profile?.proxy_id);
+  await fillEngine(profile);
   editingId = profile?.id ?? null;
   $('editor-title').textContent = profile ? 'Editar perfil' : 'Novo perfil';
   form.elements.name.value = profile?.name ?? '';
@@ -311,7 +313,7 @@ form.addEventListener('submit', async (event) => {
   const { name, proxy, proxy_id: proxyId, tags, group_name: group, notes } = form.elements;
   const chosen = proxyId.value ? { proxy_id: proxyId.value } : { proxy: proxy.value.trim() || null };
   const body = {
-    name: name.value, ...(proxyTouched ? chosen : {}), tags: splitTags(tags.value), group_name: group.value, notes: notes.value,
+    name: name.value, ...(proxyTouched ? chosen : {}), tags: splitTags(tags.value), group_name: group.value, notes: notes.value, ...engineChange(),
   };
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = true;

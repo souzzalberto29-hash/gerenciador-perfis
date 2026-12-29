@@ -36,6 +36,7 @@ export class PlaywrightEngine {
       const closed = new Promise((resolve) => { context.on('close', resolve); });
       return {
         context,
+        version: context.browser()?.version(),
         closed: closed.then(() => bridge.close()),
         close: async () => {
           await context.close(); // fechamento normal: o Chromium grava cookies e sessão no disco

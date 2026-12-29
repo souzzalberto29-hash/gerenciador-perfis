@@ -1,11 +1,13 @@
 import { once } from 'node:events';
+import path from 'node:path';
 import { createApp } from './api/app.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
 import { ProxyService } from './proxy/ProxyService.js';
 import { ProxyStore } from './proxy/ProxyStore.js';
-import { createEngine } from './engine/index.js';
+import { createEngineCatalog } from './engine/catalog.js';
+import { EngineInstaller } from './engine/EngineInstaller.js';
 import { logger } from './utils/logger.js';
 
 /**
@@ -15,23 +17,28 @@ import { logger } from './utils/logger.js';
 export async function startServer(config) {
   if (config.logPath) logger.setFile(config.logPath);
   // Antes do banco: se o motor for inválido, nada fica aberto para trás.
-  const engine = createEngine({
-    ...config.browserEngine,
+  const installer = new EngineInstaller({
+    dir: config.enginesPath ?? path.join(path.dirname(config.dbPath), 'engines'), release: config.engineRelease,
+  });
+  const engines = createEngineCatalog({
+    configured: config.browserEngine,
+    installer,
     language: config.defaultLanguage,
     headless: config.headless,
     channel: config.browserChannel,
   });
+  await installer.clean().catch((error) => logger.error('Falha ao limpar restos de download', error));
   const db = openDatabase(config.dbPath);
   const proxyStore = new ProxyStore(db);
-  const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore });
+  const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore, defaultEngine: engines.defaultEngine });
   const browserLauncher = new BrowserLauncher({
     maxOpen: config.maxConcurrentBrowsers,
-    engine,
+    getEngine: (name) => engines.get(name),
   });
   const proxyService = new ProxyService({
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
   });
-  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, allowedOrigins: config.allowedOrigins });
+  const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, allowedOrigins: config.allowedOrigins });
 
   const server = app.listen(config.port, config.host);
   try {
@@ -53,7 +60,7 @@ export async function startServer(config) {
   async function stop() {
     clearInterval(purgeTimer);
     const serverClosed = new Promise((resolve) => server.close(resolve));
-    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop()]);
+    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop()]);
     server.closeAllConnections();
     await serverClosed;
     await purging;

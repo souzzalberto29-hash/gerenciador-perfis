@@ -43,15 +43,19 @@ function readLookupUrl(env, key) {
 
 const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
 
-/** Qual navegador usar. Falha já ao ligar, e não só quando alguém abrir um perfil. */
+/**
+ * Navegador dos perfis novos e, para desenvolvimento, o caminho de um já baixado.
+ * Falha já ao ligar, e não só quando alguém abrir um perfil.
+ */
 function readEngine(env) {
   const name = env.BROWSER_ENGINE || 'playwright';
   if (!ENGINES.includes(name)) {
     throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" (esperado: ${ENGINES.join(', ')})`);
   }
-  if (name === 'playwright') return { name };
-
-  if (!env.BROWSER_ENGINE_PATH) throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" precisa de BROWSER_ENGINE_PATH`);
+  if (!env.BROWSER_ENGINE_PATH) {
+    if (name === 'playwright') return { name };
+    throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" precisa de BROWSER_ENGINE_PATH`);
+  }
   const executablePath = path.resolve(PROJECT_ROOT, env.BROWSER_ENGINE_PATH);
   if (!fs.statSync(executablePath, { throwIfNoEntry: false })?.isFile()) {
     throw new Error(`Configuração inválida: BROWSER_ENGINE_PATH="${env.BROWSER_ENGINE_PATH}" não é um arquivo`);
@@ -67,6 +71,7 @@ export function loadConfig(env = process.env) {
     host: '127.0.0.1',
     port: readInt(env, 'PORT', 3777, 0, 65535),
     dbPath: path.join(dataDir, 'profiles.db'),
+    enginesPath: path.join(dataDir, 'engines'),
     profilesPath: path.join(dataDir, 'profiles'),
     logPath: path.join(PROJECT_ROOT, 'logs', 'app.log'),
     maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),

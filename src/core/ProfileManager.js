@@ -6,6 +6,7 @@ import { logger } from '../utils/logger.js';
 import { ProxyStore } from '../proxy/ProxyStore.js';
 import { maskProxy, parseProxy } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
+import { DEFAULT_ENGINE, normalizeEngine } from '../engine/names.js';
 import { buildFingerprint } from './fingerprint.js';
 
 function normalizeName(name) {
@@ -59,18 +60,20 @@ export class ProfileManager {
   #profilesDir;
   #proxies;
   #statements;
+  #defaultEngine;
 
-  constructor({ db, profilesDir, proxyStore = new ProxyStore(db) }) {
+  constructor({ db, profilesDir, proxyStore = new ProxyStore(db), defaultEngine = DEFAULT_ENGINE }) {
+    this.#defaultEngine = defaultEngine;
     this.#db = db;
     this.#profilesDir = path.resolve(profilesDir);
     this.#proxies = proxyStore;
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, created_at, updated_at)
+          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, engine, created_at, updated_at)
         VALUES
           (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
-           @fingerprint_config, @tags, @group_name, @notes, @created_at, @updated_at)
+           @fingerprint_config, @tags, @group_name, @notes, @engine, @created_at, @updated_at)
       `),
       all: db.prepare(`${SELECT} WHERE deleted_at IS NULL ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
       count: db.prepare('SELECT COUNT(*) FROM profiles WHERE deleted_at IS NULL').pluck(),
@@ -78,10 +81,10 @@ export class ProfileManager {
       update: db.prepare(`
         UPDATE profiles
         SET name = @name, proxy_id = @proxy_id, fingerprint_config = @fingerprint_config,
-            tags = @tags, group_name = @group_name, notes = @notes, updated_at = @updated_at
+            tags = @tags, group_name = @group_name, notes = @notes, engine = @engine, updated_at = @updated_at
         WHERE id = @id
       `),
-      opened: db.prepare('UPDATE profiles SET last_opened_at = ? WHERE id = ?'),
+      opened: db.prepare('UPDATE profiles SET last_opened_at = ?, engine_version = COALESCE(?, engine_version) WHERE id = ?'),
       trash: db.prepare(`${SELECT} WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, profiles.rowid DESC`),
       trashedById: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NOT NULL`),
       setDeletedAt: db.prepare('UPDATE profiles SET deleted_at = ? WHERE id = ?'),
@@ -92,11 +95,11 @@ export class ProfileManager {
   /**
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
-   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string }} options
+   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string, engine?: string }} options
    *   proxy_id usa um proxy já cadastrado, no lugar do texto
    */
   async createProfile(name, proxy = null, options = {}) {
-    const { proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '' } = options;
+    const { proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', engine = this.#defaultEngine } = options;
     const id = uuidv4();
     const now = new Date().toISOString();
     const row = {
@@ -107,6 +110,7 @@ export class ProfileManager {
       tags: JSON.stringify(normalizeTags(tags)),
       group_name: normalizeGroup(group_name),
       notes: normalizeNotes(notes),
+      engine: normalizeEngine(engine),
       created_at: now,
       updated_at: now,
     };
@@ -141,14 +145,14 @@ export class ProfileManager {
   }
 
   /**
-   * Altera só os campos enviados: name, proxy ou proxy_id, fingerprint_config, tags, group_name, notes.
+   * Altera só os campos enviados: name, proxy ou proxy_id, fingerprint_config, tags, group_name, notes, engine.
    * Em fingerprint_config, o que não for enviado mantém o valor atual.
    */
   updateProfile(id, data) {
     const current = this.getProfileById(id);
-    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = data ?? {};
-    if ([name, proxy, proxy_id, fingerprint_config, tags, group_name, notes].every((value) => value === undefined)) {
-      throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags, group_name ou notes');
+    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes, engine } = data ?? {};
+    if ([name, proxy, proxy_id, fingerprint_config, tags, group_name, notes, engine].every((value) => value === undefined)) {
+      throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags, group_name, notes ou engine');
     }
 
     const findProxyId = this.#proxyChoice({ proxy, proxy_id }, current);
@@ -159,6 +163,7 @@ export class ProfileManager {
       tags: JSON.stringify(tags === undefined ? current.tags : normalizeTags(tags)),
       group_name: group_name === undefined ? current.group_name : normalizeGroup(group_name),
       notes: notes === undefined ? current.notes : normalizeNotes(notes),
+      engine: engine === undefined ? current.engine : normalizeEngine(engine),
       updated_at: new Date().toISOString(),
     };
     this.#db.transaction(() => this.#statements.update.run({ ...row, proxy_id: findProxyId() }))();
@@ -166,8 +171,8 @@ export class ProfileManager {
     return this.getProfileById(id);
   }
 
-  recordOpened(id) {
-    this.#statements.opened.run(new Date().toISOString(), id);
+  recordOpened(id, engineVersion = null) {
+    this.#statements.opened.run(new Date().toISOString(), engineVersion, id);
   }
 
   /**
@@ -241,8 +246,8 @@ export class ProfileManager {
    * O novo perfil recebe id, pasta e datas próprios; os do JSON são ignorados.
    */
   async importProfile(jsonData) {
-    const { name, proxy, fingerprint_config, tags, group_name, notes } = readImportData(jsonData);
-    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes });
+    const { name, proxy, fingerprint_config, tags, group_name, notes, engine } = readImportData(jsonData);
+    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes, engine });
     logger.info('Perfil importado', { id: profile.id });
     return profile;
   }

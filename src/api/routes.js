@@ -31,8 +31,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   });
 
   router.post('/profiles', async (req, res) => {
-    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = req.body ?? {};
-    const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, group_name, notes });
+    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes, engine } = req.body ?? {};
+    const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, group_name, notes, engine });
     res.status(201).json(withStatus(profile));
   });
 
@@ -47,6 +47,10 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
 
   // Proxy e fingerprint alterados com o navegador aberto valem na próxima abertura.
   router.put('/profiles/:id', (req, res) => {
+    const engine = req.body?.engine;
+    if (engine !== undefined && browserLauncher.isOpen(req.params.id) && engine !== profileManager.getProfileById(req.params.id).engine) {
+      throw new ConflictError('Feche o perfil antes de trocar o navegador dele', 'PROFILE_OPEN');
+    }
     res.json(withStatus(profileManager.updateProfile(req.params.id, req.body)));
   });
 
@@ -75,7 +79,7 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
     const profile = profileManager.getProfileById(req.params.id);
     proxyService.beforeOpen(profile);
     const opened = await browserLauncher.open(profile);
-    profileManager.recordOpened(profile.id);
+    profileManager.recordOpened(profile.id, opened.engineVersion);
     res.json(opened);
   });
 
