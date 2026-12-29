@@ -97,6 +97,11 @@ export function findContradictions(report, { timezone, language } = {}) {
   const sizes = [screen.width, screen.height, screen.availWidth, screen.availHeight];
   check('a barra de tarefas ocupa espaço', sizes[1] !== sizes[3] || sizes[0] !== sizes[2], 'tela e área útil idênticas');
 
+  const { border, dpr, css } = only.screenElsewhere;
+  check('CSS vê a mesma tela', css, `consultas de CSS não batem com ${screen.width}x${screen.height} em ${dpr}x`);
+  // O navegador arredonda bordas para pixels inteiros do monitor: 1px em 125% vira 0,8px.
+  check('escala da tela é a verdadeira', Math.abs(border - Math.max(1, Math.floor(dpr)) / dpr) < 0.01, `borda de 1px mede ${border}px em ${dpr}x`);
+
   // Placa de vídeo
   const renderer = page.webgl?.renderer ?? '';
   check('placa de vídeo real', page.webgl && !/swiftshader|basic render|llvmpipe/i.test(renderer), renderer || 'sem WebGL');
@@ -108,6 +113,9 @@ export function findContradictions(report, { timezone, language } = {}) {
   }
   const makers = [gpuMaker(renderer), gpuMaker(page.webgpu?.vendor)];
   check('WebGL e WebGPU citam o mesmo fabricante', !makers[0] || !makers[1] || makers[0] === makers[1], makers.join(' x '));
+
+  const architecture = page.webgpu?.architecture;
+  check('geração da placa escrita como no Chrome', !architecture || /^[a-z]+(-\d+[a-z]*)?$/.test(architecture), architecture);
 
   // Ruído que um site consegue provar
   check('canvas devolve os pixels gravados', page.canvasTampered === 0, `${page.canvasTampered} valores alterados`);

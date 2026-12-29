@@ -5,7 +5,7 @@ import test from 'node:test';
 import { BrowserLauncher } from '../src/core/BrowserLauncher.js';
 import { buildFingerprint } from '../src/core/fingerprint.js';
 import { createEngine } from '../src/engine/index.js';
-import { acceptLanguages, fingerprintChromiumArgs } from '../src/engine/ManualEngine.js';
+import { acceptLanguages, clearcoteArgs } from '../src/engine/ManualEngine.js';
 import { openLocalProxy } from '../src/engine/localProxy.js';
 import { seedFromProfileId } from '../src/engine/seed.js';
 
@@ -16,22 +16,22 @@ test('semente: fixa por perfil, diferente entre perfis, cabe em 32 bits', () => 
   assert.ok(seeds.every((s) => Number.isInteger(s) && s > 0 && s <= 0x7fffffff));
 });
 
-test('opções do motor: idioma e fuso do perfil, nunca automação nem outro sistema', () => {
+test('opções do motor: idioma e fuso do perfil, nunca automação nem outro sistema', async () => {
   assert.equal(acceptLanguages('pt-BR'), 'pt-BR,pt,en-US,en');
   assert.equal(acceptLanguages('en-US'), 'en-US,en');
   const profile = { id: 'x', seed: 42, fingerprint_config: buildFingerprint({ timezoneId: 'Asia/Tokyo' }) };
-  const args = fingerprintChromiumArgs(profile, { language: 'fr-FR' });
+  const pc = { maker: 'intel', laptop: true, scale: 1, screen: { width: 1920, height: 1080 }, taskbar: 48 };
+  const args = await clearcoteArgs(profile, { language: 'fr-FR', pc });
   assert.ok(args.includes('--fingerprint=42'));
   assert.ok(args.includes('--timezone=Asia/Tokyo'));
   assert.ok(args.includes('--accept-lang=fr-FR,fr,en-US,en'));
   assert.ok(args.includes('--fingerprint-platform=windows'));
-  assert.ok(args.includes('--disable-spoofing=gpu,audio,font,canvas,clientrects'));
   assert.ok(!args.some((a) => /automation|remote-debugging|user-agent|mac/i.test(a)));
 });
 
 test('createEngine recusa motor desconhecido e motor manual sem caminho', () => {
   assert.throws(() => createEngine({ name: 'outro' }), /desconhecido/);
-  assert.throws(() => createEngine({ name: 'fingerprint-chromium' }), /caminho/);
+  assert.throws(() => createEngine({ name: 'clearcote' }), /caminho/);
 });
 
 test('launcher: modo manual não tem contexto e libera a vaga quando o navegador fecha sozinho', async () => {

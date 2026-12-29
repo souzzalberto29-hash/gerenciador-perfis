@@ -5,9 +5,8 @@
  *
  * Alvos: atual, chromium, chrome, motor, motor-auto, produto
  * CHROMIUM_PATH = Chromium comum, fora da pasta do Playwright (lá a sandbox não funciona).
- * MOTOR_PATH = chrome.exe do fingerprint-chromium; CHROME_PATH = Chrome instalado.
+ * MOTOR_PATH = chrome.exe do Clearcote; CHROME_PATH = Chrome instalado.
  * MOTOR_EXTRA = opções a mais para o motor, separadas por espaço.
- * "produto:perfil-a:gpu,audio,font" troca a lista de disfarces desligados; assim o canvas e o clientrects voltam a ligar.
  * LAB_OUT = pasta para salvar os relatórios em JSON.
  */
 import fs from 'node:fs/promises';
@@ -16,7 +15,7 @@ import path from 'node:path';
 import { chromium } from 'playwright';
 import { BrowserLauncher } from '../../core/BrowserLauncher.js';
 import { buildFingerprint } from '../../core/fingerprint.js';
-import { ManualEngine, fingerprintChromiumArgs } from '../ManualEngine.js';
+import { ManualEngine, clearcoteArgs } from '../ManualEngine.js';
 import { openNative } from '../nativeProcess.js';
 import { seedFromProfileId } from '../seed.js';
 import { findContradictions, traits } from './compare.js';
@@ -57,12 +56,9 @@ const TARGETS = {
   motor: { open: (dir, url, seed) => openProcess(need('MOTOR_PATH'), dir, url, motorArgs(seed)), timezone: TIMEZONE },
   // O motor como o aplicativo o abriria; aqui se informa o id de um perfil, e a semente sai dele.
   produto: {
-    open: async (dir, url, id, disabled) => {
-      const profileArgs = disabled
-        ? (profile, options) => fingerprintChromiumArgs(profile, { ...options, disableSpoofing: disabled.split(',') })
-        : fingerprintChromiumArgs;
+    open: async (dir, url, id) => {
       const engine = new ManualEngine({
-        name: 'fingerprint-chromium', executablePath: need('MOTOR_PATH'), version: process.env.MOTOR_VERSION, language: LANGUAGE, profileArgs,
+        name: 'clearcote', executablePath: need('MOTOR_PATH'), version: process.env.MOTOR_VERSION, language: LANGUAGE, profileArgs: clearcoteArgs,
       });
       const session = await engine.launch({ id, seed: seedFromProfileId(id), userDataDir: dir, fingerprint_config: buildFingerprint({ timezoneId: TIMEZONE }) }, { url });
       return () => session.close();
@@ -83,14 +79,14 @@ const TARGETS = {
 
 /** Mede um alvo. "motor:42" escolhe a semente. */
 export async function measure(target, { dir } = {}) {
-  const [name, seed = '1001', disabled] = target.split(':');
+  const [name, seed = '1001'] = target.split(':');
   const definition = TARGETS[name];
   if (!definition) throw new Error(`Alvo desconhecido: ${name}. Use: ${Object.keys(TARGETS).join(', ')}`);
   const userDataDir = dir ?? await fs.mkdtemp(path.join(os.tmpdir(), 'lab-'));
   const lab = await startLab({ id: target.replaceAll(':', '-') });
   let close;
   try {
-    close = await definition.open(userDataDir, lab.url, seed, disabled);
+    close = await definition.open(userDataDir, lab.url, seed);
     const opened = Date.now();
     const report = await lab.result();
     const seconds = (ms) => Math.round(ms / 100) / 10;

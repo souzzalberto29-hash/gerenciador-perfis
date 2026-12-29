@@ -61,7 +61,7 @@ function explain(error) {
 }
 
 /**
- * Baixa o fingerprint-chromium para a pasta de dados. Tudo acontece numa pasta
+ * Baixa o Clearcote para a pasta de dados. Tudo acontece numa pasta
  * temporária; a definitiva só aparece no fim, pronta, com um único rename.
  */
 export class EngineInstaller {
@@ -207,17 +207,16 @@ export class EngineInstaller {
     // O tar do Windows 10 em diante abre zip. Caminhos relativos: o nome do usuário pode ter acento.
     await run(system32('tar.exe'), ['-xf', 'engine.zip', '-C', 'files'], { cwd: temp, signal, windowsHide: true });
 
-    const [name, ...others] = await fs.readdir(files);
-    const ready = path.join(files, name ?? '');
-    if (others.length || await readEngineVersion(path.join(ready, 'chrome.exe')) !== this.#release.version
-      || !(await isFile(path.join(ready, 'chrome.exe'))) || !(await isFile(path.join(ready, 'chrome.dll')))) {
+    // O zip não tem pasta própria: os arquivos vêm direto na raiz.
+    if (await readEngineVersion(path.join(files, 'chrome.exe')) !== this.#release.version
+      || !(await isFile(path.join(files, 'chrome.exe'))) || !(await isFile(path.join(files, 'chrome.dll')))) {
       throw failure('O navegador baixado veio incompleto e foi apagado. Tente de novo.', 'ENGINE_INCOMPLETE');
     }
     // Leitura para a sandbox do Windows, como faz o instalador do Chrome. O Chromium 161 não abre
     // páginas sem isto; o 158 abriu no teste, mas a pasta de dados do usuário não dá essa permissão.
     await run(system32('icacls.exe'), ['.', '/grant', '*S-1-15-2-1:(OI)(CI)(RX)', '*S-1-15-2-2:(OI)(CI)(RX)', '/T', '/Q'],
-      { cwd: ready, signal, windowsHide: true });
-    await flushFiles(ready);
-    return ready;
+      { cwd: files, signal, windowsHide: true });
+    await flushFiles(files);
+    return files;
   }
 }

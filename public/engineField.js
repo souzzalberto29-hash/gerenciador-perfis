@@ -5,13 +5,13 @@ const STANDARD = 'playwright';
 /** O que se ganha e o que se perde com cada um. */
 const TRADE = {
   [STANDARD]: 'Os sites conseguem perceber que é automatizado.',
-  [FINGERPRINT]: 'Os sites não veem que é automatizado. Em troca, recebe correções de segurança com atraso.',
+  [FINGERPRINT]: 'Os sites não veem que é automatizado, e tela, processador, memória e placa variam entre os perfis. Em troca, recebe correções de segurança com atraso.',
 };
 
 const major = (version) => Number(version?.split('.')[0]);
 
 /** Nome curto para a lista de perfis. */
-export const engineName = (engine) => (engine === FINGERPRINT ? 'Fingerprint Chromium' : 'Navegador padrão');
+export const engineName = (engine) => (engine === FINGERPRINT ? 'Clearcote' : 'Navegador padrão');
 
 const label = create('label', { textContent: 'Navegador ' });
 const select = create('select', { name: 'engine' });
@@ -71,7 +71,7 @@ export async function fillEngine(current) {
   const recommended = profile ? null : engine.recommended_engine;
   const options = [new Option('Padrão', STANDARD)];
   if (engine.available || profile?.engine === FINGERPRINT) {
-    const name = `Fingerprint Chromium ${major(engine.version)}`;
+    const name = `Clearcote ${major(engine.version)}`;
     options.push(new Option(recommended === FINGERPRINT ? `${name} (recomendado)` : name, FINGERPRINT));
   }
   select.replaceChildren(...options);

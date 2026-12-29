@@ -41,7 +41,7 @@ function readLookupUrl(env, key) {
   return raw;
 }
 
-const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
+const ENGINES = ['playwright', 'clearcote', 'chromium-manual'];
 
 /**
  * Navegador dos perfis novos e, para desenvolvimento, o caminho de um já baixado.

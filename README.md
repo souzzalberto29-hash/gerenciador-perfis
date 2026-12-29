@@ -101,8 +101,8 @@ para cada IP de saída. Para trocar, defina `IP_LOOKUP_URL`; as opções compara
 
 O campo **Navegador**, ao criar ou editar um perfil, tem duas opções:
 
-- **Fingerprint Chromium 158 (recomendado no Windows):** os sites não veem que é automatizado. Em troca, recebe
-  correções de segurança com atraso. É baixado uma vez (209 MB), só quando você clica em baixar: no campo
+- **Clearcote 158 (recomendado no Windows):** os sites não veem que é automatizado, e cada perfil tem tela,
+  processador, memória e placa de vídeo sorteados uma vez e mantidos. Em troca, recebe correções de segurança com atraso. É baixado uma vez (208 MB), só quando você clica em baixar: no campo
   Navegador ou ao abrir o perfil. Fica em `engines`, dentro da pasta de dados.
 - **Padrão:** o Chromium que vem no programa. Os sites conseguem perceber que é automatizado.
 
@@ -110,12 +110,12 @@ Nenhum dos dois tem o Widevine: Netflix, Spotify e parecidos não devem tocar.
 
 A recomendação vale só para perfil novo criado pela tela, no Windows e sem `BROWSER_ENGINE` no `.env`.
 `POST /profiles` sem `engine` continua criando no padrão, que é o que aceita automação.
-A tela avisa quando o Fingerprint Chromium estiver 6 versões ou mais atrás do Chromium do programa.
+A tela avisa quando o Clearcote estiver 6 versões ou mais atrás do Chromium do programa.
 
 Um perfil já usado no padrão (161) não abre no 158, que é mais antigo: crie um perfil novo.
 O contrário funciona, mas não tem volta.
 
-Na API, `engine` aceita `playwright` ou `fingerprint-chromium`, e `engine_version` mostra a última versão que abriu o perfil.
+Na API, `engine` aceita `playwright` ou `clearcote`, e `engine_version` mostra a última versão que abriu o perfil.
 Medições e limites de cada um: `src/engine/README.md`.
 
 ## Fuso e idioma
@@ -187,8 +187,9 @@ npm run release   # publica
 
 ## Bom saber
 
-- **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Fingerprint Chromium, não.
-- **Perfis do mesmo PC mostram a mesma placa de vídeo, canvas, áudio e fontes**, como vários Chromes na mesma máquina. O que os separa é o proxy, os cookies, o fuso e o idioma.
+- **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Clearcote, não.
+- **Perfis do mesmo PC mostram o mesmo canvas, áudio e fontes**, os verdadeiros. No navegador padrão, também a mesma tela, processador, memória e placa. No Clearcote essas quatro variam, mas as combinações são limitadas e dois perfis podem repetir. O que mais os separa é o proxy, os cookies, o fuso e o idioma.
+- **A identidade respeita o PC** (marca da placa, escala da tela, notebook ou não). Levar o perfil para outro PC, ou ligar um monitor maior, pode mudá-la.
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
 - **A senha e o link de rotação dos proxies ficam criptografados** no banco. A chave fica em `proxies.key`, na pasta de dados, e só abre no mesmo usuário do mesmo Windows. Isso não protege de um programa malicioso rodando no seu usuário. Cookies e logins não entram nessa proteção.
 - **Em outro PC, em outro usuário ou depois de reinstalar o Windows**, o programa abre com os perfis, mas pede de novo a senha de cada proxy. Até lá, os perfis desses proxies não abrem.

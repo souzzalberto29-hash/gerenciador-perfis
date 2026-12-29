@@ -10,16 +10,16 @@ import { startTestBackend } from './helpers.js';
 test('BROWSER_ENGINE: padrão, motor manual e erros claros', () => {
   assert.deepEqual(loadConfig({}).browserEngine, {}); // ninguém escolheu: a tela pode recomendar
   assert.deepEqual(loadConfig({ BROWSER_ENGINE: 'playwright' }).browserEngine, { name: 'playwright' });
-  const env = { BROWSER_ENGINE: 'fingerprint-chromium', BROWSER_ENGINE_PATH: process.execPath, BROWSER_ENGINE_VERSION: '1.2.3.4' };
-  assert.deepEqual(loadConfig(env).browserEngine, { name: 'fingerprint-chromium', executablePath: process.execPath, version: '1.2.3.4' });
+  const env = { BROWSER_ENGINE: 'clearcote', BROWSER_ENGINE_PATH: process.execPath, BROWSER_ENGINE_VERSION: '1.2.3.4' };
+  assert.deepEqual(loadConfig(env).browserEngine, { name: 'clearcote', executablePath: process.execPath, version: '1.2.3.4' });
   assert.throws(() => loadConfig({ BROWSER_ENGINE: 'outro' }), /BROWSER_ENGINE="outro"/);
-  assert.throws(() => loadConfig({ BROWSER_ENGINE: 'fingerprint-chromium' }), /BROWSER_ENGINE_PATH/);
+  assert.throws(() => loadConfig({ BROWSER_ENGINE: 'clearcote' }), /BROWSER_ENGINE_PATH/);
   assert.throws(() => loadConfig({ ...env, BROWSER_ENGINE_PATH: 'nao-existe.exe' }), /não é um arquivo/);
 });
 
 const skip = process.env.HEADED !== '1' || !process.env.MOTOR_PATH;
 test('a API abre e fecha um perfil no motor escolhido', { skip }, async (t) => {
-  const { browserEngine } = loadConfig({ BROWSER_ENGINE: 'fingerprint-chromium', BROWSER_ENGINE_PATH: process.env.MOTOR_PATH });
+  const { browserEngine } = loadConfig({ BROWSER_ENGINE: 'clearcote', BROWSER_ENGINE_PATH: process.env.MOTOR_PATH });
   const { api, profileManager, browserLauncher } = await startTestBackend(t, { browserEngine });
   const { id } = await profileManager.createProfile('Motor');
   assert.equal((await api('POST', `/profiles/${id}/open`)).body.status, 'open');
@@ -36,7 +36,7 @@ test('perfil usado num navegador mais novo é recusado com o motivo', async (t) 
   await fs.writeFile(path.join(dir, '158.0.8127.107.manifest'), '');
   assert.equal(await readEngineVersion(executablePath), '158.0.8127.107');
 
-  const { api, profileManager } = await startTestBackend(t, { browserEngine: { name: 'fingerprint-chromium', executablePath } });
+  const { api, profileManager } = await startTestBackend(t, { browserEngine: { name: 'clearcote', executablePath } });
   const { id, userDataDir } = await profileManager.createProfile('Antigo');
   await fs.mkdir(userDataDir, { recursive: true });
   await fs.writeFile(path.join(userDataDir, 'Last Version'), '161.0.8219.4');
