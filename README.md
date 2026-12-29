@@ -59,7 +59,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
 | `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
-| `GET /profiles/:id` | busca um |
+| `GET /profiles/:id` | busca um (senha do proxy escondida) |
 | `PUT /profiles/:id` | altera só os campos enviados |
 | `DELETE /profiles/:id` | manda para a lixeira (precisa estar fechado) |
 | `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
@@ -70,6 +70,8 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `POST /browsers/close-all` | fecha todos |
 | `GET /engine` | situação do navegador extra e andamento do download |
 | `POST /engine/download` | começa a baixar o navegador extra |
+| `GET /secrets` | quantos proxies ainda estão sem criptografia e quais cópias antigas têm senhas |
+| `POST /secrets/delete-old-copies` | apaga as cópias antigas listadas em `names` |
 | `GET /proxies` e `GET /proxies/:id` | proxies com perfis, último teste e alertas, sem os segredos |
 | `POST /proxies` | cadastra (`proxy` em texto, ou `type`, `host`, `port`, `username`, `password`; mais `name`, `tags`, `rotation_url`) |
 | `PUT /proxies/:id` | altera só os campos enviados, para todos os perfis que usam |
@@ -97,10 +99,18 @@ para cada IP de saída. Para trocar, defina `IP_LOOKUP_URL`; as opções compara
 
 ## Navegador de cada perfil
 
-Em "Editar perfil", o campo **Navegador** tem duas opções:
+O campo **Navegador**, ao criar ou editar um perfil, tem duas opções:
 
-- **Padrão:** o Chromium que vem no programa.
-- **Fingerprint Chromium 158:** baixado uma vez (209 MB), pelo botão na mesma tela. Fica em `engines`, dentro da pasta de dados.
+- **Fingerprint Chromium 158 (recomendado no Windows):** os sites não veem que é automatizado. Em troca, recebe
+  correções de segurança com atraso. É baixado uma vez (209 MB), só quando você clica em baixar: no campo
+  Navegador ou ao abrir o perfil. Fica em `engines`, dentro da pasta de dados.
+- **Padrão:** o Chromium que vem no programa. Os sites conseguem perceber que é automatizado.
+
+Nenhum dos dois tem o Widevine: Netflix, Spotify e parecidos não devem tocar.
+
+A recomendação vale só para perfil novo criado pela tela, no Windows e sem `BROWSER_ENGINE` no `.env`.
+`POST /profiles` sem `engine` continua criando no padrão, que é o que aceita automação.
+A tela avisa quando o Fingerprint Chromium estiver 6 versões ou mais atrás do Chromium do programa.
 
 Um perfil já usado no padrão (161) não abre no 158, que é mais antigo: crie um perfil novo.
 O contrário funciona, mas não tem volta.
@@ -141,7 +151,8 @@ Exportações antigas continuam valendo: os campos que não existem mais são ig
 ## Atualização do banco
 
 Quando uma versão nova muda o banco, ela antes grava uma cópia ao lado dele: `profiles.db.v0-<data>.bak`.
-A cópia contém as senhas dos proxies. Apague quando conferir que está tudo certo.
+Cópias de versões do banco anteriores à 9 têm as senhas em texto puro, inclusive a feita logo antes de o programa
+passar a criptografar. Confira se os proxies funcionam e apague pelo botão na tela Proxies.
 Uma versão antiga do programa não abre um banco já atualizado: para voltar, use a cópia.
 
 ## Conferir o fingerprint
@@ -179,7 +190,9 @@ npm run release   # publica
 - **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Fingerprint Chromium, não.
 - **Perfis do mesmo PC mostram a mesma placa de vídeo, canvas, áudio e fontes**, como vários Chromes na mesma máquina. O que os separa é o proxy, os cookies, o fuso e o idioma.
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
-- **Senhas de proxy ficam em texto puro** no banco, nas cópias `.bak` e em `GET /profiles/:id`. As listas e os logs não mostram. Não compartilhe a pasta `data/`.
-- **A exportação leva a senha do proxy, mas não leva cookies nem logins.** O perfil importado começa deslogado.
+- **A senha e o link de rotação dos proxies ficam criptografados** no banco. A chave fica em `proxies.key`, na pasta de dados, e só abre no mesmo usuário do mesmo Windows. Isso não protege de um programa malicioso rodando no seu usuário. Cookies e logins não entram nessa proteção.
+- **Em outro PC, em outro usuário ou depois de reinstalar o Windows**, o programa abre com os perfis, mas pede de novo a senha de cada proxy. Até lá, os perfis desses proxies não abrem.
+- **A API nunca devolve a senha do proxy.**
+- **A exportação leva a senha do proxy em texto puro, mas não leva cookies nem logins.** Guarde bem o arquivo. O perfil importado começa deslogado.
 - **A API só aceita esta máquina** e recusa chamadas vindas de sites. Para uma interface web, libere a origem em `ALLOWED_ORIGINS`.
 - **O instalador não tem assinatura digital.** O Windows pode mostrar "O Windows protegeu o computador": clique em "Mais informações" e "Executar assim mesmo".

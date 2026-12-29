@@ -5,7 +5,7 @@ const STANDARD = 'playwright';
 /** O que se ganha e o que se perde com cada um. */
 const TRADE = {
   [STANDARD]: 'Os sites conseguem perceber que é automatizado.',
-  [FINGERPRINT]: 'Os sites não veem que é automatizado. Em troca, recebe correções de segurança com atraso e não toca Netflix nem Spotify.',
+  [FINGERPRINT]: 'Os sites não veem que é automatizado. Em troca, recebe correções de segurança com atraso.',
 };
 
 const major = (version) => Number(version?.split('.')[0]);
