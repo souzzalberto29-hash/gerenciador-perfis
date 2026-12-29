@@ -33,7 +33,9 @@ test('ponta a ponta: sem proxy, a página vê o fuso do PC e o idioma da configu
 
 test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t) => {
   const fake = await startFakeProxy(t, GERMANY);
-  const { url, dir, profileManager, proxyStore, browserLauncher } = await startTestBackend(t, { ipLookupUrl: FAKE_LOOKUP });
+  const { url, dir, profileManager, proxyStore, browserLauncher } = await startTestBackend(t, {
+    ipLookupUrl: FAKE_LOOKUP, browserEngine: { name: 'playwright' }, // o Clearcote exige download
+  });
   const browser = await chromium.launch();
   t.after(() => browser.close());
   // Só a tela usa navegador de verdade: os perfis abrem de mentira, para poupar memória.
@@ -64,22 +66,21 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
   const [timezone, locale] = [page.getByLabel('Fuso'), page.getByLabel('Idioma')];
   for (const select of [timezone, locale]) assert.equal(await select.locator('option:checked').textContent(), 'Automático pelo proxy');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fuso.png` });
-  await page.getByLabel('Nome', { exact: true }).fill('Um');
-  await page.getByLabel('Navegador').selectOption('playwright'); // o recomendado exige download
+  await page.getByLabel('Nome', { exact: true }).fill('Primeiro');
   await page.getByLabel('Proxy').fill(fake.text);
   assert.equal(await save(), undefined); // automático é o padrão: nada a enviar
 
-  await rows.getByText('Um', { exact: true }).waitFor();
-  await edit('Um');
+  await rows.getByText('Primeiro', { exact: true }).waitFor();
+  await edit('Primeiro');
   await timezone.selectOption('Asia/Tokyo');
   await locale.selectOption('ja-JP');
   assert.deepEqual(await save(), { timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
   await page.waitForFunction(() => !document.getElementById('editor').open);
-  await edit('Um');
+  await edit('Primeiro');
   assert.deepEqual([await timezone.inputValue(), await locale.inputValue()], ['Asia/Tokyo', 'ja-JP']);
   await page.getByLabel('Anotações').fill('x');
   assert.equal(await save(), undefined); // salvar outro campo não mexe em fuso e idioma
-  await edit('Um');
+  await edit('Primeiro');
   await timezone.selectOption('');
   assert.deepEqual(await save(), { timezoneId: null });
 
@@ -87,27 +88,27 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
   const evil = '<img src=x onerror=alert(1)>';
   const other = await profileManager.createProfile(evil, fake.text);
   const free = await profileManager.createProfile('Livre');
-  const [one] = profileManager.getAllProfiles().filter((p) => p.name === 'Um');
+  const [one] = profileManager.getAllProfiles().filter((p) => p.name === 'Primeiro');
   for (const { id } of [one, other, free]) setRegion(dir, id);
   await rows.nth(2).waitFor();
   const { proxy_id: proxyId } = one;
   proxyStore.recordSuccess(proxyId, { ip: '203.0.113.9', country: 'DE', timezone: 'Europe/Berlin', latencyMs: 1 });
   proxyStore.recordSuccess(proxyId, { ip: '203.0.113.8', country: 'FR', timezone: 'Europe/Paris', latencyMs: 1 });
 
-  await rows.filter({ hasText: 'Um' }).getByRole('button', { name: 'Abrir' }).click();
-  await rows.filter({ hasText: 'Um' }).getByRole('button', { name: 'Abrir' }).and(page.locator(':enabled')).waitFor();
-  assert.match(questions[0], /^Um: O país do proxy mudou de Alemanha \(DE\) para França \(FR\)/);
+  await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).click();
+  await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).and(page.locator(':enabled')).waitFor();
+  assert.match(questions[0], /^Primeiro: O país do proxy mudou de Alemanha \(DE\) para França \(FR\)/);
   assert.deepEqual(opened, []);
 
   await page.getByLabel('Selecionar todos desta página').check();
   await page.locator('#bulk-open').click();
   await page.waitForFunction(() => !document.getElementById('bulk-group').disabled);
-  assert.equal(questions.length, 3); // "Um" e o outro perfil do mesmo proxy
+  assert.equal(questions.length, 3); // "Primeiro" e o outro perfil do mesmo proxy
   assert.deepEqual(opened, [free.id]); // dizer não a um não impede os demais
   assert.ok(await page.locator('#message').isHidden());
 
   answer = true;
-  await rows.filter({ hasText: 'Um' }).getByRole('button', { name: 'Abrir' }).click();
+  await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).click();
   await page.waitForFunction(() => !document.querySelector('#rows button:disabled'));
   assert.deepEqual(opened, [free.id, one.id]);
   assert.equal(FRANCE.country_code, proxyStore.get(proxyId).accepted_country);

@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { startTestBackend } from './helpers.js';
 
 test('interface: criar, abrir, fechar, editar, buscar e apagar', async (t) => {
-  const { url, profileManager, proxyStore } = await startTestBackend(t);
+  const { url, profileManager, proxyStore } = await startTestBackend(t, { browserEngine: { name: 'playwright' } }); // o Clearcote exige download
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
@@ -20,7 +20,6 @@ test('interface: criar, abrir, fechar, editar, buscar e apagar', async (t) => {
 
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('<img src=x onerror=alert(1)>');
-  await page.getByLabel('Navegador').selectOption('playwright'); // o recomendado exige download
   await page.getByLabel('Proxy').fill('ruim');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('proxy inválido').waitFor();

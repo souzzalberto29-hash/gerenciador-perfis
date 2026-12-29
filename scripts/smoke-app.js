@@ -23,10 +23,13 @@ try {
   await page.getByLabel('E-mail').fill(SMOKE_EMAIL);
   await page.getByLabel('Senha', { exact: true }).fill(SMOKE_PASSWORD);
   await page.getByRole('button', { name: 'Entrar' }).click();
-  await page.getByRole('button', { name: 'Novo perfil' }).click();
-  await page.getByLabel('Nome', { exact: true }).fill('Teste');
-  await page.getByLabel('Navegador').selectOption('playwright'); // o que vem no instalador; o recomendado exige download
-  await page.getByRole('button', { name: 'Salvar' }).click();
+  await page.getByRole('button', { name: 'Novo perfil' }).waitFor();
+  // O navegador que vem no instalador não é oferecido na tela, e o Clearcote exige download: cria pela API.
+  const created = await page.evaluate(async () => (await fetch('/profiles', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name: 'Teste', engine: 'playwright' }),
+  })).status);
+  assert.equal(created, 201);
+  await page.getByRole('button', { name: 'Atualizar', exact: true }).click();
   const row = page.locator('#rows tr');
   await row.getByRole('button', { name: 'Abrir', exact: true }).click();
   await page.getByText('1 de 10', { exact: true }).waitFor();

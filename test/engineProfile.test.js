@@ -388,7 +388,7 @@ test('tela: perfil antigo continua no navegador dele, e BROWSER_ENGINE manda no 
   const before = profileManager.getProfileById(id);
   const { page, row, shot, goto, edit } = await openPage(t, url);
   await goto();
-  await row('Velho').getByText('Navegador padrão').waitFor();
+  await row('Velho').getByText('Chromium').waitFor();
   await edit('Velho');
   const field = page.getByLabel('Navegador');
   assert.equal(await field.inputValue(), 'playwright');
@@ -407,7 +407,7 @@ test('tela: perfil antigo continua no navegador dele, e BROWSER_ENGINE manda no 
   assert.ok(!(await field.textContent()).includes('recomendado'));
 });
 
-test('tela: fora do Windows só existe o padrão; motor muito atrasado avisa', async (t) => {
+test('tela: fora do Windows só existe o Chromium; motor muito atrasado avisa', async (t) => {
   const { url, profileManager } = await startTestBackend(t);
   const { page, row, shot, goto, edit } = await openPage(t, url);
   let change = { available: false, recommended_engine: null };
@@ -418,7 +418,7 @@ test('tela: fora do Windows só existe o padrão; motor muito atrasado avisa', a
   await goto();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.locator('#editor[open]').waitFor();
-  assert.deepEqual(await page.getByLabel('Navegador').locator('option').allTextContents(), ['Padrão']);
+  assert.deepEqual(await page.getByLabel('Navegador').locator('option').allTextContents(), ['Chromium (testes)']);
 
   await profileManager.createProfile('Importado', null, { engine: 'clearcote' });
   await goto();
@@ -427,11 +427,11 @@ test('tela: fora do Windows só existe o padrão; motor muito atrasado avisa', a
   assert.equal(await page.getByRole('button', { name: 'Baixar navegador' }).isVisible(), false);
   assert.equal(await page.getByLabel('Navegador').inputValue(), 'clearcote'); // não troca sozinho
 
-  change = { available: true, installed: true, outdated: true, program_version: '170.0.1.1' };
+  change = { available: true, recommended_engine: 'clearcote', installed: true, outdated: true, program_version: '170.0.1.1' };
   await goto();
   await row('Importado').getByText('Clearcote, muito atrasado').waitFor();
   await edit('Importado');
-  await page.getByText('muito atrasado (158; o padrão já está no 170)').waitFor();
+  await page.getByText('muito atrasado (158; o Chromium já está no 170)').waitFor();
   await shot('atrasado');
 });
 
@@ -501,6 +501,9 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   profileManager.recordOpened(used.id, '161.0.8219.4');
   const legacy = await profileManager.createProfile('Antigo');
   profileManager.recordOpened(legacy.id); // aberto antes de a versão ser gravada
+  await profileManager.createProfile('Virgem'); // veio da API ou da 1.0.0, e nunca abriu
+  const swapped = await profileManager.createProfile('Trocado', null, { engine: 'clearcote' });
+  profileManager.recordOpened(swapped.id, '161.0.8219.4');
 
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -517,16 +520,15 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
     await page.locator('#editor[open]').waitFor();
   };
   const closed = () => page.locator('#editor').waitFor({ state: 'hidden' });
+  const options = () => field.locator('option').evaluateAll((all) => all.map((o) => (o.disabled ? `[${o.text}]` : o.text)));
+  const engineOf = (name) => profileManager.getAllProfiles().find((p) => p.name === name).engine;
 
   await page.goto(url);
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Novo');
   assert.equal(await field.inputValue(), 'clearcote');
   const download = page.getByRole('button', { name: 'Baixar navegador' });
-  await field.selectOption({ label: 'Padrão' });
-  await page.getByText('Os sites conseguem perceber que é automatizado.').waitFor();
-  assert.equal(await download.isVisible(), false);
-  await field.selectOption({ label: 'Clearcote 158 (recomendado)' });
+  assert.deepEqual(await options(), ['Clearcote 158 (recomendado)']); // o Chromium não é oferecido
   await shot('motor-falta');
   await download.click();
   await page.getByText('não é o original e foi apagado').waitFor();
@@ -542,12 +544,9 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   await closed();
   assert.equal(profileManager.getAllProfiles().find((p) => p.name === 'Novo').engine, 'clearcote');
 
-  // Editar outro campo mantém o navegador, e voltar ao padrão avisa que não tem volta.
+  // Editar outro campo mantém o navegador, e a edição também não oferece o Chromium.
   await edit('Novo');
-  assert.equal(await field.inputValue(), 'clearcote');
-  await field.selectOption('playwright');
-  await page.getByText('não abre mais no 158').waitFor();
-  await field.selectOption('clearcote');
+  assert.deepEqual(await options(), ['Clearcote 158']);
   await page.getByLabel('Tags').fill('x');
   await save();
   await closed();
@@ -555,11 +554,40 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
 
   for (const name of ['Usado', 'Antigo']) {
     await edit(name);
-    await field.selectOption('clearcote');
-    await page.getByText('Atenção: este perfil já foi usado no navegador padrão (161) e não abre no 158').waitFor();
+    assert.deepEqual(await options(), ['Chromium (só neste perfil)']);
+    await page.getByText('Para usar o Clearcote, crie um perfil novo.').waitFor();
     if (name === 'Usado') await shot('motor-aviso');
-    await page.getByRole('button', { name: 'Cancelar' }).click();
+    await page.getByLabel('Tags').fill('y');
+    await save();
     await closed();
+    assert.equal(engineOf(name), 'playwright'); // continua abrindo onde estão os logins
   }
+
+  // Nunca aberto: salvar outro campo não troca, e passar para o Clearcote é possível e não tem volta.
+  await edit('Virgem');
+  assert.equal(await field.inputValue(), 'playwright');
+  assert.deepEqual(await options(), ['[Chromium (só neste perfil)]', 'Clearcote 158']);
+  await shot('motor-virgem');
+  await page.getByLabel('Tags').fill('y');
+  await save();
+  await closed();
+  assert.equal(engineOf('Virgem'), 'playwright');
+  await edit('Virgem');
+  await field.selectOption('clearcote');
+  await save();
+  await closed();
+  assert.equal(engineOf('Virgem'), 'clearcote');
+  await edit('Virgem');
+  assert.deepEqual(await options(), ['Clearcote 158']);
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await closed();
+
+  // Trocado antes, quando a tela deixava: os logins estão no Chromium, e dá para voltar.
+  await edit('Trocado');
+  await page.getByText('Atenção: este perfil já foi usado no Chromium (161) e não abre no 158').waitFor();
+  await field.selectOption({ label: 'Chromium (só neste perfil)' });
+  await save();
+  await closed();
+  assert.equal(engineOf('Trocado'), 'playwright');
   assert.deepEqual(problems, []);
 });

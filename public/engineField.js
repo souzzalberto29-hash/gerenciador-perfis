@@ -1,6 +1,7 @@
 import { create, downloadPanel, FINGERPRINT } from './engineDownload.js';
 import { $, api } from './ui.js';
 
+/** O Chromium que vem no programa. Não é oferecido: só aparece em perfil que já o usa, e em desenvolvimento. */
 const STANDARD = 'playwright';
 /** O que se ganha e o que se perde com cada um. */
 const TRADE = {
@@ -11,7 +12,7 @@ const TRADE = {
 const major = (version) => Number(version?.split('.')[0]);
 
 /** Nome curto para a lista de perfis. */
-export const engineName = (engine) => (engine === FINGERPRINT ? 'Clearcote' : 'Navegador padrão');
+export const engineName = (engine) => (engine === FINGERPRINT ? 'Clearcote' : 'Chromium');
 
 const label = create('label', { textContent: 'Navegador ' });
 const select = create('select', { name: 'engine' });
@@ -31,20 +32,30 @@ $('engine-field').append(label, trade, note, outdated, panel.root);
 let profile;
 let engine;
 
-/** O navegador só abre uma pasta usada por versão igual ou mais antiga que a dele. */
+/** Com BROWSER_ENGINE no .env, ou fora do Windows, a API não recomenda nenhum: é ambiente de desenvolvimento. */
+const inDevelopment = () => !engine.recommended_engine;
+
+/**
+ * O navegador só abre uma pasta usada por versão igual ou mais antiga que a dele.
+ * Sem a versão gravada, um perfil que já abriu usou o Chromium.
+ */
+function usedOnNewer() {
+  const last = major(profile?.engine_version);
+  return last > major(engine.version) || Boolean(!last && profile?.last_opened_at);
+}
+
 function noteText() {
   const version = major(engine.version);
   if (profile && profile.status !== 'closed') return 'Feche o perfil para trocar o navegador.';
   if (select.value === STANDARD) {
+    if (usedOnNewer()) return 'Os logins deste perfil estão guardados neste navegador. Para usar o Clearcote, crie um perfil novo.';
     return profile?.engine === FINGERPRINT
-      ? `Atenção: depois de abrir no padrão, que é mais novo, este perfil não abre mais no ${version}.`
+      ? `Atenção: depois de abrir no Chromium, que é mais novo, este perfil não abre mais no ${version}.`
       : '';
   }
-  // Sem a versão gravada, um perfil que já abriu usou o navegador padrão.
-  const last = major(profile?.engine_version);
-  if (last > version || (!last && profile?.last_opened_at)) {
-    return `Atenção: este perfil já foi usado no navegador padrão (${last || 161}) e não abre no ${version}, que é mais antigo. `
-      + 'Os logins continuam guardados no padrão. Para usar este navegador, crie um perfil novo.';
+  if (usedOnNewer()) {
+    return `Atenção: este perfil já foi usado no Chromium (${major(profile.engine_version) || 161}) e não abre no ${version}, que é mais antigo. `
+      + 'Os logins continuam guardados no Chromium. Para usar este navegador, crie um perfil novo.';
   }
   return '';
 }
@@ -56,7 +67,7 @@ function render() {
   note.hidden = !note.textContent;
   note.className = note.textContent.startsWith('Atenção') ? 'bad' : '';
   outdated.hidden = !fingerprint || !engine.outdated;
-  outdated.textContent = `Atenção: este navegador está muito atrasado (${major(engine.version)}; o padrão já está no ${major(engine.program_version)}). `
+  outdated.textContent = `Atenção: este navegador está muito atrasado (${major(engine.version)}; o Chromium já está no ${major(engine.program_version)}). `
     + 'Faltam correções de segurança. Veja se há uma versão nova deste programa.';
   panel.root.hidden = !fingerprint || engine.installed;
 }
@@ -69,8 +80,18 @@ export async function fillEngine(current) {
   profile = current;
   // A recomendação é só para perfil novo: trocar um que já foi usado pode impedir que ele abra.
   const recommended = profile ? null : engine.recommended_engine;
-  const options = [new Option('Padrão', STANDARD)];
-  if (engine.available || profile?.engine === FINGERPRINT) {
+  const options = [];
+  if (inDevelopment()) {
+    options.push(new Option('Chromium (testes)', STANDARD));
+  } else if (profile && (profile.engine === STANDARD || usedOnNewer())) {
+    // Perfil que já é dele. Só dá para escolher se os logins estão lá e o perfil foi trocado por engano.
+    const option = new Option('Chromium (só neste perfil)', STANDARD);
+    option.disabled = !usedOnNewer();
+    options.push(option);
+  }
+  // Para um perfil que não abriria no Clearcote, a troca nem aparece.
+  const stuck = !inDevelopment() && profile?.engine === STANDARD && usedOnNewer();
+  if ((engine.available && !stuck) || profile?.engine === FINGERPRINT) {
     const name = `Clearcote ${major(engine.version)}`;
     options.push(new Option(recommended === FINGERPRINT ? `${name} (recomendado)` : name, FINGERPRINT));
   }
