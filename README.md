@@ -237,6 +237,10 @@ Erros vêm como `{ "error": { "code", "message" } }`.
 1. Toda segunda, o robô `atualiza-navegador` procura um Chromium novo, roda todos os testes e abre um pedido (PR).
 2. Ao aprovar o PR (Merge), o robô `publica` monta o instalador e publica.
 3. Os aplicativos instalados procuram versão nova ao abrir e a cada 4 horas.
+4. Toda segunda, o robô `vigia-clearcote` confere se saiu um Clearcote novo e abre um aviso (issue) com o que fazer.
+   A versão não muda sozinha: ela precisa ser testada antes, e só chega aos clientes numa versão nova do programa.
+5. Quem já tem o Clearcote recebe o novo em segundo plano depois que o programa se atualiza. Os perfis abrem no anterior
+   até o novo ficar pronto, e o anterior é apagado na próxima vez que o programa abrir.
 
 Para publicar uma mudança sua, aumente a `version` no `package.json` e envie para a `main`.
 

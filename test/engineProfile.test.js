@@ -591,3 +591,108 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   assert.equal(engineOf('Trocado'), 'playwright');
   assert.deepEqual(problems, []);
 });
+
+/** Um navegador já baixado, como o instalador deixa. */
+async function putEngine(dir, version) {
+  const folder = path.join(dir, `clearcote-${version}`);
+  await fs.mkdir(folder, { recursive: true });
+  for (const file of ['chrome.exe', 'chrome.dll', `${version}.manifest`]) await fs.writeFile(path.join(folder, file), 'x');
+  return path.join(folder, 'chrome.exe');
+}
+
+test('atualização: baixa a nova sozinha, usa a anterior enquanto isso e depois a apaga', { skip: windowsOnly }, async (t) => {
+  quiet(t);
+  let finish;
+  const { release, requests } = await fakeRelease(t, { respond: (res, zip) => { res.write(zip.subarray(0, 50)); finish = () => res.end(zip.subarray(50)); } });
+  const dir = await tempDir(t);
+  await putEngine(dir, '99.0.1.1');
+  const previous = await putEngine(dir, '157.0.1.1'); // mais nova que a 99, apesar da ordem alfabética
+  await putEngine(dir, '170.0.1.1'); // de uma versão posterior do programa: não é usada nem apagada
+  const { api } = await startTestBackend(t, { enginesPath: dir, engineRelease: release });
+  const status = async () => (await api('GET', '/engine')).body;
+
+  while (!finish) await sleep(10);
+  const during = await status();
+  assert.deepEqual([during.installed, during.version, during.update_version, during.state], [true, '157.0.1.1', VERSION, 'downloading']);
+  const installer = new EngineInstaller({ dir, release });
+  assert.equal((await installer.installed()).executablePath, previous);
+
+  finish();
+  const after = await finished(status);
+  assert.deepEqual([after.installed, after.version, after.update_version, after.error], [true, VERSION, null, null]);
+  assert.equal(requests.length, 1);
+
+  // Um arquivo em uso, como num navegador aberto, segura a pasta inteira.
+  const open = await fs.open(previous);
+  await installer.update();
+  assert.deepEqual((await fs.readdir(dir)).sort(), ['clearcote-157.0.1.1', `clearcote-${VERSION}`, 'clearcote-170.0.1.1']);
+  assert.equal((await fs.readdir(path.dirname(previous))).length, 3);
+  await open.close();
+  await installer.update();
+  assert.deepEqual((await fs.readdir(dir)).sort(), [`clearcote-${VERSION}`, 'clearcote-170.0.1.1']);
+  assert.equal(requests.length, 1);
+});
+
+test('atualização: falhar mantém a anterior; sem nenhum baixado, nada começa sozinho', { skip: windowsOnly }, async (t) => {
+  quiet(t);
+  const { release, requests } = await fakeRelease(t, { respond: (res) => { res.statusCode = 503; res.end(); } });
+  const dir = await tempDir(t);
+  const installer = new EngineInstaller({ dir, release });
+  await installer.update();
+  assert.equal(requests.length, 0);
+
+  await putEngine(dir, '157.0.1.1');
+  await installer.update();
+  const status = await finished(() => installer.status());
+  assert.match(status.error, /erro 503/);
+  assert.deepEqual([status.installed, status.version], [true, '157.0.1.1']);
+  assert.deepEqual(await fs.readdir(dir), ['clearcote-157.0.1.1']);
+
+  await installer.stop();
+  await installer.update(); // fechando o programa: não recomeça
+  assert.equal(requests.length, 1);
+});
+
+test('tela: avisa que o navegador novo está vindo, sem pedir nada', { skip: windowsOnly }, async (t) => {
+  let finish;
+  const { release } = await fakeRelease(t, { respond: (res, zip) => { res.write(zip.subarray(0, 50)); finish = () => res.end(zip.subarray(50)); } });
+  const dir = await tempDir(t);
+  await putEngine(dir, '157.0.1.1');
+  const { url } = await startTestBackend(t, { enginesPath: dir, engineRelease: release });
+  const { page, goto, shot } = await openPage(t, url);
+  await goto();
+  await page.getByRole('button', { name: 'Novo perfil' }).click();
+  await page.getByText('Baixando a versão nova deste navegador em segundo plano').waitFor();
+  assert.equal(await page.getByLabel('Navegador').locator('option').textContent(), 'Clearcote 157 (recomendado)');
+  assert.equal(await page.getByRole('button', { name: 'Baixar navegador' }).isVisible(), false);
+  await shot('motor-atualizando');
+  finish();
+});
+
+test('tela: recomenda um proxy por perfil quando falta ou se repete', async (t) => {
+  const { url, profileManager, proxyStore } = await startTestBackend(t);
+  const used = proxyStore.create({ proxy: '10.0.0.1:8000', name: 'Usado' });
+  const free = proxyStore.create({ proxy: '10.0.0.2:8000', name: 'Livre' });
+  await profileManager.createProfile('Loja', null, { proxy_id: used.id });
+  const { page, goto, edit, shot } = await openPage(t, url);
+  const advice = page.locator('#proxy-advice');
+  const list = page.getByLabel('Escolher da lista');
+  const typed = page.getByLabel('Proxy', { exact: false }).and(page.locator('[name="proxy"]'));
+  await goto();
+  await page.getByRole('button', { name: 'Novo perfil' }).click();
+  await page.getByText('Recomendamos comprar um proxy para cada perfil.').waitFor();
+  assert.doesNotMatch(await advice.textContent(), /já está em outro/);
+  await shot('proxy-recomendacao');
+  await list.selectOption(free.id);
+  assert.equal(await advice.isVisible(), false);
+  await list.selectOption(used.id);
+  assert.match(await advice.textContent(), /^Este proxy já está em outro perfil\. Recomendamos/);
+  await shot('proxy-repetido');
+  await typed.fill('10.0.0.3:8000');
+  assert.equal(await advice.isVisible(), false);
+  await typed.fill(' ');
+  assert.equal(await advice.isVisible(), true);
+  await page.getByRole('button', { name: 'Cancelar' }).click();
+  await edit('Loja'); // o proxy é só dele
+  assert.equal(await advice.isVisible(), false);
+});

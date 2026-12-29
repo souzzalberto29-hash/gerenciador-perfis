@@ -119,6 +119,10 @@ new BrowserLauncher({ engine });
 
 - O navegador é escolhido em cada perfil. No `.env`, `BROWSER_ENGINE` define o dos perfis novos e
   `BROWSER_ENGINE_PATH` usa um motor já baixado, sem download.
+- **Trocar a versão do Clearcote:** confira a assinatura GPG, altere `release.js` e o SHA-256 acima, rode os testes com
+  `HEADED=1` e `npm run check:external`, e publique o programa com a `version` maior. O robô `vigia-clearcote` avisa quando sai
+  uma. A pasta leva o número da versão: um pacote refeito com o **mesmo número** não substitui o já baixado.
+- Se a versão do programa ainda não foi baixada, os perfis abrem na anterior (`EngineInstaller.installed()`).
 - O fechamento espera até 60 s antes de forçar: com o PC sobrecarregado já levou 34 s.
 - **Perfis já usados no Chromium 161 não abrem no 158**, que é mais antigo: a janela trava. O aplicativo recusa com
   `PROFILE_FROM_NEWER_BROWSER`. O login não se perde; ele volta ao reabrir no navegador antigo.

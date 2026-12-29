@@ -53,16 +53,22 @@ async function createBackend(config) {
   const purge = () => {
     purging = profileManager.purgeExpired().catch((error) => logger.error('Falha ao limpar a lixeira', error));
   };
+  // Ao ligar, para o programa recém-atualizado buscar o navegador novo; depois, para repetir um download que falhou.
+  let updating = Promise.resolve();
+  const updateEngine = () => {
+    updating = engines.update().catch((error) => logger.error('Falha ao atualizar o navegador', error));
+  };
   purge();
+  updateEngine();
   if (config.backupPath) backupService.startSchedule();
-  const purgeTimer = setInterval(purge, 6 * 60 * 60 * 1000);
+  const purgeTimer = setInterval(() => { purge(); updateEngine(); }, 6 * 60 * 60 * 1000);
 
   /** Fecha os navegadores, espera `drain` (os pedidos em andamento) e só então fecha o banco. */
   async function stop(drain) {
     clearInterval(purgeTimer);
     const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), backupService.stop()]);
     await drain?.();
-    await purging;
+    await Promise.all([purging, updating]);
     db.close();
     return result;
   }

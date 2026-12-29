@@ -29,15 +29,15 @@ export function createEngineCatalog({
 
     async get(name) {
       if (name === DEFAULT_ENGINE) return standard;
-      const executablePath = localPath ?? await installer.executablePath();
-      if (!executablePath) {
+      const found = localPath ? { executablePath: localPath, version: configured.version } : await installer.installed();
+      if (!found) {
         if (!available) throw new ConflictError('O navegador deste perfil só funciona no Windows', 'ENGINE_UNSUPPORTED');
         throw new ConflictError(
           'O navegador deste perfil ainda não foi baixado. Clique em "Abrir" no perfil para baixar.',
           'ENGINE_NOT_INSTALLED',
         );
       }
-      return createEngine({ name, executablePath, version: localPath ? configured.version : installer.version, language });
+      return createEngine({ name, ...found, language });
     },
 
     async status() {
@@ -48,12 +48,18 @@ export function createEngineCatalog({
         ...status,
         version,
         installed: status.installed || Boolean(localPath),
+        update_version: localPath ? null : status.update_version,
         available,
         default_engine: this.defaultEngine,
         recommended_engine: this.recommendedEngine,
         program_version: program,
         outdated: isOutdated(version, program),
       };
+    },
+
+    /** Chamado ao ligar e de tempos em tempos. Volta logo: o download segue em segundo plano. */
+    async update() {
+      if (!localPath) await installer.update();
     },
 
     async download() {

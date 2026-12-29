@@ -18,6 +18,7 @@ const label = create('label', { textContent: 'Navegador ' });
 const select = create('select', { name: 'engine' });
 const trade = create('small', { id: 'engine-trade' });
 const note = create('small', { id: 'engine-note' });
+const updating = create('small', { id: 'engine-updating' });
 const outdated = create('small', { id: 'engine-outdated', className: 'bad' });
 const panel = downloadPanel({
   buttonText: 'Baixar navegador',
@@ -25,9 +26,9 @@ const panel = downloadPanel({
   isOpen: () => $('editor').open,
   onChange: (next) => { engine = next; render(); },
 });
-select.setAttribute('aria-describedby', `${trade.id} ${note.id} ${outdated.id}`);
+select.setAttribute('aria-describedby', `${trade.id} ${note.id} ${updating.id} ${outdated.id}`);
 label.append(select);
-$('engine-field').append(label, trade, note, outdated, panel.root);
+$('engine-field').append(label, trade, note, updating, outdated, panel.root);
 
 let profile;
 let engine;
@@ -60,12 +61,20 @@ function noteText() {
   return '';
 }
 
+function updatingText() {
+  return engine.state === 'idle'
+    ? 'Há uma versão nova deste navegador. O programa vai baixar sozinho, e os perfis abrem normalmente enquanto isso.'
+    : 'Baixando a versão nova deste navegador em segundo plano. Os perfis abrem normalmente enquanto isso.';
+}
+
 function render() {
   const fingerprint = select.value === FINGERPRINT;
   trade.textContent = TRADE[select.value];
   note.textContent = noteText();
   note.hidden = !note.textContent;
   note.className = note.textContent.startsWith('Atenção') ? 'bad' : '';
+  updating.hidden = !fingerprint || !engine.update_version;
+  updating.textContent = updating.hidden ? '' : updatingText();
   outdated.hidden = !fingerprint || !engine.outdated;
   outdated.textContent = `Atenção: este navegador está muito atrasado (${major(engine.version)}; o Chromium já está no ${major(engine.program_version)}). `
     + 'Faltam correções de segurança. Veja se há uma versão nova deste programa.';

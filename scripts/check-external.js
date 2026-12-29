@@ -65,7 +65,7 @@ async function chromePath() {
 }
 
 async function clearcotePath(config) {
-  const file = config.browserEngine.executablePath ?? await new EngineInstaller({ dir: config.enginesPath }).executablePath();
+  const file = config.browserEngine.executablePath ?? (await new EngineInstaller({ dir: config.enginesPath }).installed())?.executablePath;
   if (!file) throw new Error('O Clearcote não está baixado. Baixe pelo programa ou informe BROWSER_ENGINE_PATH.');
   return file;
 }
