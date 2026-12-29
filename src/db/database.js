@@ -15,7 +15,17 @@ function backup(db, dbPath, version) {
   const stamp = new Date().toISOString().replace(/[:.]/g, '-');
   const file = `${dbPath}.v${version}-${stamp}.bak`;
   fs.writeFileSync(file, db.serialize(), { flag: 'wx', mode: 0o600 });
-  logger.info('Cópia do banco feita antes de atualizar', { file });
+  logger.info('Cópia do banco feita', { file });
+}
+
+/** Cópia avulsa, com o banco fechado. */
+export function copyDatabase(dbPath) {
+  const db = new Database(dbPath, { timeout: BUSY_TIMEOUT_MS });
+  try {
+    backup(db, dbPath, readVersion(db));
+  } finally {
+    db.close();
+  }
 }
 
 /** Leva o banco até a última versão. Ou tudo dá certo, ou nada muda. */

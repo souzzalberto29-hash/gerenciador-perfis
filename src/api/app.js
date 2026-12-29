@@ -9,18 +9,28 @@ import { localOnly, pageHeaders } from './security.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
-export function createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins = [] }) {
+/** O que vale para qualquer pedido: só desta máquina, com os cabeçalhos, e a interface. */
+export function createFrontDoor(allowedOrigins = []) {
   const app = express();
   app.disable('x-powered-by');
   app.use(localOnly(allowedOrigins));
   app.use(pageHeaders);
   app.use(express.static(PUBLIC_DIR));
+  return app;
+}
+
+export function createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins }) {
+  const app = createFrontDoor(allowedOrigins);
   app.use('/proxies/import', express.json({ limit: '2mb' })); // listas grandes passam do limite padrão
   app.use(express.json());
   app.use(createRoutes({ profileManager, browserLauncher, proxyService, engines }));
   app.use(createProxyRoutes({ proxyStore, proxyService }));
   app.use(createEngineRoutes({ engines }));
   app.use(createSecretRoutes({ db }));
+  // Com login, quem responde é o src/account, antes de chegar aqui.
+  app.get('/account', (req, res) => {
+    res.json({ enabled: false });
+  });
   app.use(notFound);
   app.use(errorHandler);
   return app;

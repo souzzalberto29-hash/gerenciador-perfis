@@ -6,6 +6,7 @@
   <title>Gerenciador de perfis</title>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
+  <script type="module" src="account.js"></script>
 </head>
 <body>
   <aside>
@@ -20,6 +21,14 @@
       <div><dt>Abertos agora</dt><dd id="summary">-</dd></div>
       <div><dt>Memória do PC</dt><dd id="memory">-</dd></div>
     </dl>
+    <section id="account" class="account" aria-label="Conta" hidden>
+      <p id="account-email"></p>
+      <p id="account-limit" class="muted"></p>
+      <div>
+        <a id="account-link" target="_blank" rel="noreferrer">Minha conta</a>
+        <button id="sign-out" type="button" class="link">Sair</button>
+      </div>
+    </section>
   </aside>
 
   <main data-screen="profiles">
@@ -29,6 +38,7 @@
       <button type="button" data-tab="tags" aria-pressed="false">Tags</button>
       <button type="button" data-tab="trash" aria-pressed="false">Lixeira</button>
     </div>
+    <p id="account-warning" class="notice bad" role="status" hidden></p>
     <p id="message" class="error" role="alert" hidden></p>
 
     <div class="panel" data-panel="profiles">

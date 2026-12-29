@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
-import { NotFoundError, ValidationError } from '../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { randomSeed, seedFromExport } from '../engine/seed.js';
 import { ProxyStore } from '../proxy/ProxyStore.js';
@@ -73,8 +73,10 @@ export class ProfileManager {
   #proxies;
   #statements;
   #defaultEngine;
+  #maxProfiles;
 
-  constructor({ db, profilesDir, proxyStore = new ProxyStore(db), defaultEngine = DEFAULT_ENGINE }) {
+  constructor({ db, profilesDir, proxyStore = new ProxyStore(db), defaultEngine = DEFAULT_ENGINE, maxProfiles = () => Infinity }) {
+    this.#maxProfiles = maxProfiles;
     this.#defaultEngine = defaultEngine;
     this.#db = db;
     this.#profilesDir = path.resolve(profilesDir);
@@ -138,7 +140,10 @@ export class ProfileManager {
     await fs.mkdir(folder, { recursive: true });
     try {
       // A semente é escolhida junto com a gravação: duas importações ao mesmo tempo não a repetem.
-      this.#db.transaction(() => this.#statements.insert.run({ ...row, seed: this.#freeSeed(seed), proxy_id: findProxyId() }))();
+      this.#db.transaction(() => {
+        this.#assertRoom();
+        this.#statements.insert.run({ ...row, seed: this.#freeSeed(seed), proxy_id: findProxyId() });
+      })();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
       throw error;
@@ -218,6 +223,7 @@ export class ProfileManager {
 
   restoreProfile(id) {
     this.#getTrashed(id);
+    this.#assertRoom();
     this.#statements.setDeletedAt.run(null, id);
     logger.info('Perfil restaurado da lixeira', { id });
     return this.getProfileById(id);
@@ -281,6 +287,13 @@ export class ProfileManager {
     else if (profile.seed !== seed) warnings.push('Já existe aqui um perfil com esta identidade, talvez na lixeira: a cópia recebeu uma identidade nova.');
     logger.info('Perfil importado', { id: profile.id, newIdentity: warnings.length > 0 });
     return { ...profile, warnings };
+  }
+
+  /** O limite do plano. A lixeira não conta. */
+  #assertRoom() {
+    const max = this.#maxProfiles();
+    if (this.countProfiles() < max) return;
+    throw new ConflictError(`O seu plano permite até ${max} perfis. Apague um ou aumente o plano para continuar.`, 'PROFILE_LIMIT_REACHED');
   }
 
   /** A semente pedida, se estiver livre; senão, uma sorteada. */

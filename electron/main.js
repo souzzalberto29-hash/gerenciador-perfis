@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu } from 'electron';
+import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
 import { loadConfig } from '../src/config.js';
 import { logger } from '../src/utils/logger.js';
 import { startUpdater } from './updater.js';
@@ -16,7 +16,7 @@ async function stopBackend() {
   if (failed.length) logger.error('Não fecharam direito', failed);
 }
 
-function createWindow(url) {
+function createWindow(url, accountUrl) {
   mainWindow = new BrowserWindow({
     width: 1320,
     height: 820,
@@ -27,11 +27,17 @@ function createWindow(url) {
   });
   mainWindow.on('page-title-updated', (event) => event.preventDefault()); // mantém a versão no título
   // Esta janela só mostra a nossa interface: nada de abrir ou navegar para sites aqui.
-  mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  mainWindow.webContents.on('will-navigate', (event) => event.preventDefault());
+  // O site da conta abre no navegador normal da pessoa.
+  mainWindow.webContents.setWindowOpenHandler(({ url: target }) => {
+    if (accountUrl && new URL(target).origin === accountUrl) shell.openExternal(target);
+    return { action: 'deny' };
+  });
+  mainWindow.webContents.on('will-navigate', (event) => {
+    if (new URL(event.url).origin !== url) event.preventDefault();
+  });
 
   mainWindow.on('close', (event) => {
-    const open = stopped ? 0 : backend.browserLauncher.openCount;
+    const open = stopped ? 0 : backend.openCount;
     if (!open) return;
     const choice = dialog.showMessageBoxSync(mainWindow, {
       type: 'question',
@@ -57,13 +63,16 @@ async function start() {
     process.env.PLAYWRIGHT_BROWSERS_PATH = path.join(process.resourcesPath, 'browsers');
   }
   const { startServer } = await import('../src/server.js');
+  // Instalado, ignora as variáveis do Windows: o servidor de contas é sempre o do produto.
+  const { ACCOUNT_URL, ACCOUNT_PUBLIC_KEY } = app.isPackaged ? {} : process.env;
+  // Porta 0 = qualquer uma livre: não briga com outros programas.
+  const config = loadConfig({ DATA_DIR: path.join(dataRoot, 'dados'), PORT: '0', ACCOUNT_URL, ACCOUNT_PUBLIC_KEY });
   backend = await startServer({
-    // Porta 0 = qualquer uma livre: não briga com outros programas.
-    ...loadConfig({ DATA_DIR: path.join(dataRoot, 'dados'), PORT: '0' }),
+    ...config,
     logPath: path.join(dataRoot, 'logs', 'app.log'),
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
-  await createWindow(backend.url);
+  await createWindow(backend.url, config.account?.url);
   if (app.isPackaged) startUpdater({ getWindow: () => mainWindow, stopBackend });
 }
 

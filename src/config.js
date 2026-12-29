@@ -1,6 +1,8 @@
+import { createPublicKey } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { OFFICIAL_ACCOUNT } from './account/official.js';
 import { isValidLookupUrl } from './proxy/ipLookup.js';
 
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -39,6 +41,23 @@ function readLookupUrl(env, key) {
   // Não repete o valor: o endereço pode ter uma chave de acesso.
   if (!isValidLookupUrl(raw)) throw new Error(`Configuração inválida: ${key} (esperado um endereço https://)`);
   return raw;
+}
+
+/** Servidor de contas para desenvolvimento. Sem nada, vale o do produto; null = sem login. */
+function readAccount(env) {
+  if (!env.ACCOUNT_URL && !env.ACCOUNT_PUBLIC_KEY) return OFFICIAL_ACCOUNT;
+  const url = URL.canParse(env.ACCOUNT_URL) ? new URL(env.ACCOUNT_URL) : null;
+  // A senha passa por aqui: fora desta máquina, só com conexão segura.
+  if (url?.protocol !== 'https:' && !(url?.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname))) {
+    throw new Error('Configuração inválida: ACCOUNT_URL (esperado um endereço https://)');
+  }
+  const publicKey = (env.ACCOUNT_PUBLIC_KEY ?? '').replaceAll('\\n', '\n');
+  try {
+    createPublicKey(publicKey);
+  } catch {
+    throw new Error('Configuração inválida: ACCOUNT_PUBLIC_KEY (gere com npm run gerar-chave, no servidor)');
+  }
+  return { url: url.origin, publicKey };
 }
 
 const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
@@ -83,6 +102,7 @@ export function loadConfig(env = process.env) {
     headless: env.HEADLESS === 'true',
     browserChannel: env.BROWSER_CHANNEL || undefined,
     browserEngine: readEngine(env),
+    account: readAccount(env),
     allowedOrigins: (env.ALLOWED_ORIGINS || '').split(',').map((o) => o.trim()).filter(Boolean),
   };
 }

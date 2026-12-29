@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Entrar</title>
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="entrar.js"></script>
+</head>
+<body class="sign-in">
+  <main>
+    <h1><svg class="icon" aria-hidden="true"><use href="icons.svg#logo"/></svg><span>Gerenciador</span></h1>
+    <form id="sign-in">
+      <label>E-mail <input name="email" type="email" autocomplete="username" required autofocus></label>
+      <label>Senha <input name="password" type="password" autocomplete="current-password" required></label>
+      <p class="error" role="alert" hidden></p>
+      <button type="submit" class="primary big">Entrar</button>
+    </form>
+    <p class="links">
+      <a id="sign-up" target="_blank" rel="noreferrer">Criar conta</a>
+      <a id="forgot" target="_blank" rel="noreferrer">Esqueci a senha</a>
+    </p>
+  </main>
+</body>
+</html>

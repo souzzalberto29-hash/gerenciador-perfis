@@ -1,6 +1,14 @@
 /** Peças usadas pelas duas telas. Texto sempre por textContent, nunca innerHTML. */
 export const $ = (id) => document.getElementById(id);
 
+let leaving = false;
+/** Uma vez só: vários pedidos são recusados juntos, e cada ida nova cancelaria a anterior. */
+export function goToSignIn() {
+  if (leaving) return;
+  leaving = true;
+  location.replace('entrar.html');
+}
+
 export async function api(method, path, body) {
   let res;
   try {
@@ -13,6 +21,7 @@ export async function api(method, path, body) {
     throw new Error('Sem conexão com o servidor. Confira se o npm start está rodando.');
   }
   const data = await res.json();
+  if (data.error?.code === 'LOGIN_REQUIRED') goToSignIn();
   if (!res.ok) throw Object.assign(new Error(data.error.message), { code: data.error.code });
   return data;
 }
