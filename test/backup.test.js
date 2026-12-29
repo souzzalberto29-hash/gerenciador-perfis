@@ -426,7 +426,11 @@ test('queda no meio da cópia: o backup anterior vale, a sobra é apagada e o pr
 
   assert.deepEqual((await service.list()).map((b) => [b.id, b.damaged]), [[good.id, false]]);
   await run();
-  assert.deepEqual(await folders(dest, 'temporario'), []);
+  // Se a morte foi bem na criação da pasta, sobra uma sem conteúdo: sai na próxima, depois de uma hora.
+  for (const name of await folders(dest, 'temporario')) {
+    const left = path.join(dest, 'temporario', name);
+    assert.deepEqual((await fs.readdir(left)).filter((file) => file !== 'manifest.json.novo'), []);
+  }
   assert.equal((await folders(dest, 'perfis')).length, 7);
   assert.equal((await service.list()).length, 2);
 });
@@ -486,13 +490,37 @@ test('senha do proxy que não abre: o perfil volta e o proxy pede a senha de nov
   assert.equal(await read(a.userDataDir, 'Default/Network/Cookies'), 'login de A');
 });
 
+test('pasta que morreu ao nascer sai depois de uma hora; com qualquer outra coisa dentro, fica', async (t) => {
+  const { add, run, dest } = await setup(t);
+  await add('A');
+  const temporary = path.join(dest, 'temporario');
+  await put(temporary, { 'metade/manifest.json.novo': '{"ki', 'alheia/foto.jpg': 'x', 'alheia/manifest.json.novo': '', 'agora/manifest.json.novo': '' });
+  await fs.mkdir(path.join(temporary, 'vazia'));
+  const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+  for (const name of ['metade', 'alheia', 'vazia']) await fs.utimes(path.join(temporary, name), old, old);
+  await run();
+  assert.deepEqual((await folders(dest, 'temporario')).sort(), ['agora', 'alheia']);
+  assert.deepEqual((await fs.readdir(path.join(temporary, 'alheia'))).sort(), ['foto.jpg', 'manifest.json.novo']);
+});
+
+test('restaura numa instalação nova, que ainda não tem a pasta dos perfis', async (t) => {
+  const old = await setup(t);
+  const a = await old.add('A');
+  const backup = await old.run();
+  const fresh = await setup(t);
+  await fresh.service.configure({ destination: old.dest });
+  assert.equal((await fresh.restore(backup.id, { profileId: a.id })).restored.length, 1);
+  const { userDataDir } = fresh.profileManager.getProfileById(a.id);
+  assert.equal(await read(userDataDir, 'Default/Network/Cookies'), 'login de A');
+});
+
 test('backup de um banco antigo é atualizado numa cópia, sem mudar o backup', async (t) => {
   const { add, run, restore, dest, profileManager } = await setup(t);
   const a = await add('A');
   const backup = await run();
   const file = path.join(dest, 'backups', backup.id, 'profiles.db');
   const db = new Database(file); // volta à versão 7, de antes da semente
-  db.exec('DROP INDEX idx_profiles_seed; ALTER TABLE profiles DROP COLUMN seed; PRAGMA user_version = 7;');
+  db.exec('DROP TABLE IF EXISTS secrets_cleanup; DROP INDEX idx_profiles_seed; ALTER TABLE profiles DROP COLUMN seed; PRAGMA user_version = 7;');
   db.close();
   const main = path.join(dest, 'backups', backup.id, 'manifest.json');
   const manifest = JSON.parse(await fs.readFile(main, 'utf8'));

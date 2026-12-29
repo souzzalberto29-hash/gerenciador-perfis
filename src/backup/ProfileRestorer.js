@@ -9,7 +9,7 @@ import { assertSpace, FILES_DIR, totalSize } from './copyProfiles.js';
 import { cleanTemporary, createTemporary, layout } from './destination.js';
 import { corrupted } from './errors.js';
 import { restoreFiles } from './files.js';
-import { KIND, readManifest, removeOwned, writeManifest } from './manifest.js';
+import { KIND, readManifest, removeOwned, removeUnstarted, writeManifest } from './manifest.js';
 import { hasUnreadableSecret, readFromBackup, readProfileRow, writeProfile } from './rows.js';
 import { resolveInside } from './safePath.js';
 
@@ -105,6 +105,7 @@ export class ProfileRestorer {
   /** Ao ligar: desfaz uma troca interrompida por queda e apaga o que venceu. */
   async recover() {
     await cleanTemporary(this.#workDir, this.#source);
+    await removeUnstarted(this.#undoDir);
     for (const { id, dir, manifest } of await this.#undoEntries()) {
       if (manifest.swapping) {
         // Uma falha aqui não pode impedir o programa de ligar. A pasta guardada continua no lugar.
@@ -141,6 +142,7 @@ export class ProfileRestorer {
     try {
       if (hadFolder) await rename(target, path.join(undo, FOLDER));
       else await fs.mkdir(path.join(undo, FOLDER)); // sem pasta antes: desfazer devolve uma vazia
+      await fs.mkdir(this.#profilesDir, { recursive: true }); // instalação nova: ainda não existe
       await rename(staged, target);
       createdProxy = writeProfile(this.#db, { profile, proxy });
       await writeManifest(undo, KIND.undo, { ...manifest, swapping: false });

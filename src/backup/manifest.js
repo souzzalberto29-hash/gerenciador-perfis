@@ -6,6 +6,8 @@ import { isSafeName, isSafeRelative } from './safePath.js';
 
 export const MANIFEST = 'manifest.json';
 export const VERSION = 1;
+const UNFINISHED = `${MANIFEST}.novo`;
+const UNSTARTED_AFTER_MS = 60 * 60 * 1000;
 /** O que cada pasta criada pelo programa é. Pasta sem um manifesto destes nunca é apagada. */
 export const KIND = Object.freeze({
   root: 'gerenciador-perfis/destino', backup: 'gerenciador-perfis/backup', copy: 'gerenciador-perfis/copia',
@@ -91,4 +93,25 @@ export async function removeOwned(dir, kind, source) {
   await remove(MANIFEST);
   await fs.rmdir(dir);
   return true;
+}
+
+/**
+ * Se o programa morre logo depois de criar uma pasta, ela fica vazia ou só com o manifesto pela metade.
+ * Só estas saem sem manifesto, e só depois de uma hora: outro programa pode estar criando a dele agora.
+ * O rmdir garante: com qualquer outra coisa dentro, a pasta fica.
+ */
+export async function removeUnstarted(parent) {
+  for (const name of await fs.readdir(parent).catch(() => [])) {
+    const dir = path.join(parent, name);
+    const stat = await fs.lstat(dir).catch(() => null);
+    if (!stat?.isDirectory() || Date.now() - stat.mtimeMs < UNSTARTED_AFTER_MS) continue;
+    try {
+      const inside = await fs.readdir(dir);
+      if (inside.some((file) => file !== UNFINISHED)) continue;
+      if (inside.length) await fs.rm(path.join(dir, UNFINISHED), { force: true });
+      await fs.rmdir(dir);
+    } catch {
+      // é só lixo vazio: tenta de novo na próxima limpeza
+    }
+  }
 }

@@ -4,7 +4,7 @@ import path from 'node:path';
 import { ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { noDestination } from './errors.js';
-import { KIND, MANIFEST, readManifest, removeOwned, writeManifest } from './manifest.js';
+import { KIND, MANIFEST, readManifest, removeOwned, removeUnstarted, writeManifest } from './manifest.js';
 import { isInside, isSafeName } from './safePath.js';
 
 const FOLDER_NAME = 'Backup do Gerenciador de Perfis';
@@ -74,6 +74,7 @@ export async function cleanTemporary(parent, source) {
       if (await removeOwned(path.join(parent, name), kind, source)) break;
     }
   }
+  await removeUnstarted(parent);
 }
 
 /** Todos os backups da pasta, do mais novo para o mais antigo. Os estragados vêm com manifest: null. */
