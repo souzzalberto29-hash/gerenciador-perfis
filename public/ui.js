@@ -13,7 +13,7 @@ export async function api(method, path, body) {
     throw new Error('Sem conexão com o servidor. Confira se o npm start está rodando.');
   }
   const data = await res.json();
-  if (!res.ok) throw new Error(data.error.message);
+  if (!res.ok) throw Object.assign(new Error(data.error.message), { code: data.error.code });
   return data;
 }
 

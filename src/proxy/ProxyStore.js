@@ -14,12 +14,12 @@ const PUBLIC_COLUMNS = `
   id, type, host, port, username, name, tags,
   password IS NOT NULL AS has_password, rotation_url IS NOT NULL AS has_rotation_url,
   last_test_at, last_test_ok, last_test_error, last_success_at, last_ip, last_country,
-  previous_country, last_timezone, last_latency_ms, rotation_requested_at, created_at, updated_at
+  previous_country, accepted_country, last_timezone, last_latency_ms, rotation_requested_at, created_at, updated_at
 `;
 
 const CLEAR_RESULTS = `
   last_test_at = NULL, last_test_ok = NULL, last_test_error = NULL, last_success_at = NULL, last_ip = NULL,
-  last_country = NULL, previous_country = NULL, last_timezone = NULL, last_latency_ms = NULL, rotation_requested_at = NULL
+  last_country = NULL, previous_country = NULL, accepted_country = NULL, last_timezone = NULL, last_latency_ms = NULL, rotation_requested_at = NULL
 `;
 
 /** Cadastro de proxies. Nada do que ele lista contém senha ou link de rotação. */
@@ -53,12 +53,14 @@ export class ProxyStore {
       testOk: db.prepare(`
         UPDATE proxies SET last_test_at = @now, last_test_ok = 1, last_test_error = NULL, last_success_at = @now,
           last_ip = @ip, previous_country = COALESCE(last_country, previous_country),
+          accepted_country = COALESCE(accepted_country, last_country, @country),
           last_country = COALESCE(@country, last_country), last_timezone = @timezone, last_latency_ms = @latencyMs
         WHERE id = @id
       `),
       testFailed: db.prepare(
         'UPDATE proxies SET last_test_at = @now, last_test_ok = 0, last_test_error = @error WHERE id = @id',
       ),
+      acceptCountry: db.prepare('UPDATE proxies SET accepted_country = last_country WHERE id = ?'),
       rotated: db.prepare('UPDATE proxies SET rotation_requested_at = ? WHERE id = ?'),
     };
   }
@@ -198,6 +200,11 @@ export class ProxyStore {
   /** O IP e o país do último sucesso continuam guardados. */
   recordFailure(id, error) {
     this.#sql.testFailed.run({ id, error, now: new Date().toISOString() });
+  }
+
+  /** O usuário confirmou que quer abrir com o país novo. */
+  acceptCountry(id) {
+    this.#sql.acceptCountry.run(id);
   }
 
   recordRotation(id) {

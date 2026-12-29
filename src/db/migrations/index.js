@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import * as proxies from './002-proxies.js';
 import * as profileList from './003-profile-list.js';
 import * as trash from './004-trash.js';
+import * as proxyCountry from './006-proxy-country.js';
 
 /**
  * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
@@ -13,4 +14,5 @@ export const MIGRATIONS = [
   proxies.up,
   profileList.up,
   trash.up,
+  proxyCountry.up,
 ];

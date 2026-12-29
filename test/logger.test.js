@@ -6,10 +6,13 @@ import { chromium } from 'playwright';
 import { logger } from '../src/utils/logger.js';
 import { startTestBackend } from './helpers.js';
 
+const TESTED = { ip: '203.0.113.1', country: 'BR', timezone: 'America/Sao_Paulo', latencyMs: 1 };
+
 test('ações e erros vão para o arquivo, sem a senha do proxy', async (t) => {
   t.mock.method(console, 'error', () => {});
-  const { api, dir } = await startTestBackend(t);
-  const { id } = (await api('POST', '/profiles', { name: 'Loja', proxy: '1.2.3.4:80:maria:segredo' })).body;
+  const { api, dir, proxyStore } = await startTestBackend(t);
+  const { id, proxy_id } = (await api('POST', '/profiles', { name: 'Loja', proxy: '1.2.3.4:80:maria:segredo' })).body;
+  proxyStore.recordSuccess(proxy_id, TESTED); // o endereço é inventado: sem isto, abrir seria recusado
   await api('POST', `/profiles/${id}/open`);
   await api('POST', `/profiles/${id}/close`);
   await api('GET', '/profiles/nada');

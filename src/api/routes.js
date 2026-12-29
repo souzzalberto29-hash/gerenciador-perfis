@@ -1,5 +1,6 @@
 import os from 'node:os';
 import { Router } from 'express';
+import { assertRegion } from '../core/region.js';
 import { ConflictError } from '../utils/errors.js';
 import { maskProxy } from '../utils/proxy.js';
 
@@ -32,6 +33,7 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
 
   router.post('/profiles', async (req, res) => {
     const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = req.body ?? {};
+    assertRegion(fingerprint_config);
     const profile = await profileManager.createProfile(name, proxy, { proxy_id, fingerprint_config, tags, group_name, notes });
     res.status(201).json(withStatus(profile));
   });
@@ -47,6 +49,7 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
 
   // Proxy e fingerprint alterados com o navegador aberto valem na próxima abertura.
   router.put('/profiles/:id', (req, res) => {
+    assertRegion(req.body?.fingerprint_config);
     res.json(withStatus(profileManager.updateProfile(req.params.id, req.body)));
   });
 
@@ -72,8 +75,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   });
 
   router.post('/profiles/:id/open', async (req, res) => {
-    const profile = profileManager.getProfileById(req.params.id);
-    proxyService.beforeOpen(profile);
+    // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
+    const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
     const opened = await browserLauncher.open(profile);
     profileManager.recordOpened(profile.id);
     res.json(opened);

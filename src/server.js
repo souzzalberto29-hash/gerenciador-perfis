@@ -30,6 +30,7 @@ export async function startServer(config) {
   });
   const proxyService = new ProxyService({
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
+    language: config.defaultLanguage,
   });
   const app = createApp({ profileManager, browserLauncher, proxyStore, proxyService, allowedOrigins: config.allowedOrigins });
 
