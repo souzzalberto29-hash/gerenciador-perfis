@@ -19,6 +19,8 @@ let lastSnapshot = '';
 let editingId = null;
 /** Salvar outro campo nunca pode mexer no proxy do perfil. */
 let proxyTouched = false;
+/** Os proxies oferecidos no formulário, com os perfis que usam cada um. */
+let editorProxies = [];
 /** Perfis com um pedido em andamento: evita clique duplo. */
 const busy = new Set();
 /** Ids marcados. Valem entre páginas e filtros. */
@@ -31,7 +33,7 @@ let tagFilter = null;
 let page = 0;
 let menuId = null;
 let bulkRunning = false;
-/** Situação do navegador extra. Só a versão interessa aqui, e ela não muda com o programa aberto. */
+/** Situação do navegador extra. Só o atraso interessa aqui: se ele for atualizado agora, o aviso some na próxima vez que o programa abrir. */
 let engineInfo = null;
 
 /** Mostra só tipo e endereço: usuário e senha não aparecem na lista. */
@@ -299,10 +301,22 @@ async function runOnMany(list, action) {
   showError($('message'), failures.length ? new Error(failures.slice(0, 3).join(' | ') + rest) : null);
 }
 
+const PROXY_ADVICE = 'Recomendamos comprar um proxy para cada perfil. Temos a melhor ferramenta do mercado e, com vários testes, '
+  + 'descobrimos que usar proxies diferentes de um perfil para o outro ajuda a manter mais segurança nas suas contas.';
+
+/** Aparece quando o perfil está sem proxy ou divide o proxy com outro. */
+function renderProxyAdvice() {
+  const { proxy_id: chosen, proxy: typed } = form.elements;
+  const shared = editorProxies.find(({ id }) => id === chosen.value)?.profiles.some(({ id }) => id !== editingId) ?? false;
+  $('proxy-advice').hidden = !shared && Boolean(chosen.value || typed.value.trim());
+  $('proxy-advice').textContent = (shared ? 'Este proxy já está em outro perfil. ' : '') + PROXY_ADVICE;
+}
+
 /** Preenche a lista de proxies cadastrados. O atual do perfil vem escolhido. */
 async function fillProxyOptions(selectedId) {
   const placeholder = new Option('Nenhum, ou digite abaixo', '');
-  const options = (await loadProxies()).map((proxy) => new Option(proxyName(proxy), proxy.id));
+  editorProxies = await loadProxies();
+  const options = editorProxies.map((proxy) => new Option(proxyName(proxy), proxy.id));
   form.elements.proxy_id.replaceChildren(placeholder, ...options);
   form.elements.proxy_id.value = selectedId ?? '';
 }
@@ -317,6 +331,7 @@ async function openEditor(id) {
   form.elements.name.value = profile?.name ?? '';
   form.elements.proxy.value = profile?.proxy ?? ''; // a senha vem escondida; só é enviada se mudar
   proxyTouched = !profile;
+  renderProxyAdvice();
   form.elements.tags.value = profile?.tags.join(', ') ?? '';
   form.elements.group_name.value = profile?.group_name ?? groupFilter ?? '';
   form.elements.notes.value = profile?.notes ?? '';
@@ -481,10 +496,12 @@ $('new').addEventListener('click', () => {
 form.elements.proxy_id.addEventListener('change', ({ target }) => {
   form.elements.proxy.value = target.value ? target.selectedOptions[0].text : '';
   proxyTouched = true;
+  renderProxyAdvice();
 });
 form.elements.proxy.addEventListener('input', () => {
   form.elements.proxy_id.value = '';
   proxyTouched = true;
+  renderProxyAdvice();
 });
 
 let view = 'profiles';
