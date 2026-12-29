@@ -217,6 +217,19 @@
     </form>
   </dialog>
 
+  <dialog id="identity-dialog" aria-labelledby="identity-title">
+    <h2 id="identity-title">Outro computador ou monitor</h2>
+    <p id="identity-text"></p>
+    <p><strong>Manter a original:</strong> o perfil continua mostrando o mesmo computador de sempre. Mas um site mais atento pode notar que ela não combina com este aqui.</p>
+    <p><strong>Adaptar a este:</strong> tudo combina, mas os sites veem que o perfil trocou de computador, e a original é substituída.</p>
+    <p class="muted">Se este computador é provisório, cancele e abra o perfil no original.</p>
+    <div class="actions">
+      <button id="identity-cancel" type="button">Cancelar</button>
+      <button id="identity-keep" type="button">Manter a original</button>
+      <button id="identity-adapt" type="button">Adaptar a este</button>
+    </div>
+  </dialog>
+
   <dialog id="engine-dialog" aria-labelledby="engine-dialog-title">
     <h2 id="engine-dialog-title">Falta baixar o Clearcote</h2>
     <p id="engine-dialog-text"></p>

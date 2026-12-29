@@ -32,8 +32,8 @@ function profileArg({ threads, memory, screen, gpu }) {
 }
 
 /**
- * Opções do Clearcote. Do perfil entram semente, idioma e fuso; tela, processador, memória e placa
- * saem da semente, em identity.js.
+ * Opções do Clearcote. Do perfil entram semente, idioma, fuso e a identidade já decidida em
+ * hardwareIdentity.js. Sem ela (laboratório e testes), tela, processador, memória e placa saem da semente.
  *
  * Vão todos juntos em --fingerprint-profile porque, passados um a um, a tela não chega às consultas
  * de CSS e o site vê duas telas. O ruído de canvas, áudio e medidas fica desligado: um site consegue
@@ -42,7 +42,7 @@ function profileArg({ threads, memory, screen, gpu }) {
 export async function clearcoteArgs(profile, { language, version, pc } = {}) {
   const seed = requireSeed(profile);
   const { locale, timezoneId } = profile.fingerprint_config;
-  const identity = identityFor(seed, pc ?? await readPc());
+  const identity = profile.identity ?? identityFor(seed, pc ?? await readPc());
   return [
     `--fingerprint=${seed}`,
     '--fingerprint-platform=windows',

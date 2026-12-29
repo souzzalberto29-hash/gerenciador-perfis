@@ -59,9 +59,10 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
   const store = new ProxyStore(db);
   const migrated = db.prepare('SELECT * FROM profiles').all()
     .map(({
-      proxy_id: id, number, group_name: group, last_opened_at: opened, deleted_at: deleted, engine, engine_version: version, seed, ...row
+      proxy_id: id, number, group_name: group, last_opened_at: opened, deleted_at: deleted, engine, engine_version: version, seed,
+      hardware_identity: identity, ...row
     }) => {
-      assert.deepEqual([group, opened, deleted], ['', null, null]);
+      assert.deepEqual([group, opened, deleted, identity], ['', null, null, null]);
       assert.deepEqual([engine, version], ['playwright', null]);
       assert.equal(seed, seedFromProfileId(row.id));
       assert.equal(row.id, `id${number - 1}`); // numerados na ordem de criação

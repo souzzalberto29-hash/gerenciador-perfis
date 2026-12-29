@@ -3,6 +3,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { parseSnapshot } from '../engine/hardwareIdentity.js';
 import { randomSeed, seedFromExport } from '../engine/seed.js';
 import { ProxyStore } from '../proxy/ProxyStore.js';
 import { maskProxy, parseProxy } from '../utils/proxy.js';
@@ -84,10 +85,10 @@ export class ProfileManager {
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, engine, seed, created_at, updated_at)
+          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, engine, seed, hardware_identity, created_at, updated_at)
         VALUES
           (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
-           @fingerprint_config, @tags, @group_name, @notes, @engine, @seed, @created_at, @updated_at)
+           @fingerprint_config, @tags, @group_name, @notes, @engine, @seed, @hardware_identity, @created_at, @updated_at)
       `),
       all: db.prepare(`${SELECT} WHERE deleted_at IS NULL ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
       count: db.prepare('SELECT COUNT(*) FROM profiles WHERE deleted_at IS NULL').pluck(),
@@ -100,6 +101,7 @@ export class ProfileManager {
         WHERE id = @id
       `),
       opened: db.prepare('UPDATE profiles SET last_opened_at = ?, engine_version = COALESCE(?, engine_version) WHERE id = ?'),
+      identity: db.prepare('UPDATE profiles SET hardware_identity = ? WHERE id = ?'),
       trash: db.prepare(`${SELECT} WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, profiles.rowid DESC`),
       trashedById: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NOT NULL`),
       setDeletedAt: db.prepare('UPDATE profiles SET deleted_at = ? WHERE id = ?'),
@@ -111,14 +113,16 @@ export class ProfileManager {
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
    * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string,
-   *   engine?: string, seed?: number }} options
+   *   engine?: string, seed?: number, hardware_identity?: object }} options
    *   proxy_id usa um proxy já cadastrado, no lugar do texto
    *   seed é a identidade desejada; se outro perfil já a usa, ou se faltar, sorteia uma livre
+   *   hardware_identity só vale junto com a semente dela: numa semente sorteada, é descartada
    */
   async createProfile(name, proxy = null, options = {}) {
     const {
-      proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', engine = this.#defaultEngine, seed,
+      proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', engine = this.#defaultEngine, seed, hardware_identity = null,
     } = options;
+    const snapshot = hardware_identity === null ? null : JSON.stringify(parseSnapshot(hardware_identity));
     const id = uuidv4();
     const now = new Date().toISOString();
     const row = {
@@ -142,7 +146,8 @@ export class ProfileManager {
       // A semente é escolhida junto com a gravação: duas importações ao mesmo tempo não a repetem.
       this.#db.transaction(() => {
         this.assertRoom();
-        this.#statements.insert.run({ ...row, seed: this.#freeSeed(seed), proxy_id: findProxyId() });
+        const chosen = this.#freeSeed(seed);
+        this.#statements.insert.run({ ...row, seed: chosen, hardware_identity: chosen === seed ? snapshot : null, proxy_id: findProxyId() });
       })();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
@@ -200,6 +205,11 @@ export class ProfileManager {
 
   recordOpened(id, engineVersion = null) {
     this.#statements.opened.run(new Date().toISOString(), engineVersion, id);
+  }
+
+  /** Guarda a identidade de hardware do perfil (veja src/engine/hardwareIdentity.js). */
+  saveIdentity(id, snapshot) {
+    this.#statements.identity.run(JSON.stringify(parseSnapshot(snapshot)), id);
   }
 
   /**
@@ -277,10 +287,10 @@ export class ProfileManager {
    */
   async importProfile(jsonData) {
     const data = readImportData(jsonData);
-    const { name, proxy, fingerprint_config, tags, group_name, notes, engine } = data;
+    const { name, proxy, fingerprint_config, tags, group_name, notes, engine, hardware_identity } = data;
     const seed = seedFromExport(data);
     const profile = await this.createProfile(name, proxy, {
-      fingerprint_config: withoutRemovedFields(fingerprint_config), tags, group_name, notes, engine, seed,
+      fingerprint_config: withoutRemovedFields(fingerprint_config), tags, group_name, notes, engine, seed, hardware_identity,
     });
     const warnings = [];
     if (seed === undefined) warnings.push('O arquivo não traz a semente nem o id do perfil: ele recebeu uma identidade nova.');
@@ -343,6 +353,7 @@ export class ProfileManager {
       proxy_unreadable: unreadable,
       userDataDir: this.#resolveFolder(row.userDataDir),
       fingerprint_config: JSON.parse(row.fingerprint_config),
+      hardware_identity: row.hardware_identity && JSON.parse(row.hardware_identity),
       tags: JSON.parse(row.tags),
     };
   }

@@ -1,12 +1,13 @@
 import os from 'node:os';
 import { Router } from 'express';
+import { parseChoice, prepareIdentity } from '../engine/hardwareIdentity.js';
 import { ConflictError } from '../utils/errors.js';
 import { maskProxy } from '../utils/proxy.js';
 
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, engines }) {
+export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, engines, readPc }) {
   const router = Router();
   // Nenhuma resposta traz a senha do proxy. Devolver o texto escondido num PUT mantém a senha.
   const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
@@ -80,11 +81,15 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
 
   router.post('/profiles/:id/open', async (req, res) => {
     // Antes do proxy: sem o navegador, não adianta testar nem perguntar sobre o país.
-    await engines.get(profileManager.getProfileById(req.params.id).engine);
+    const choice = parseChoice(req.body?.identity);
+    const current = profileManager.getProfileById(req.params.id);
+    await engines.get(current.engine);
+    const { identity, save } = await prepareIdentity(current, choice, readPc);
     // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
     const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
-    const opened = await browserLauncher.open(profile);
+    const opened = await browserLauncher.open(identity ? { ...profile, identity } : profile);
     profileManager.recordOpened(profile.id, opened.engineVersion);
+    if (save) profileManager.saveIdentity(profile.id, save);
     res.json(opened);
   });
 

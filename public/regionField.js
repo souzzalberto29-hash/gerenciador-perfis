@@ -1,3 +1,4 @@
+import { askIdentity } from './identityDialog.js';
 import { api } from './ui.js';
 
 const AUTOMATIC = 'Automático pelo proxy';
@@ -49,19 +50,24 @@ export function readRegion(form) {
 
 /**
  * Abre o perfil. Se o navegador dele não foi baixado, `askDownload(perfil, erro)` oferece baixar.
- * Se o país do proxy mudou, pergunta antes. Dizer não deixa o perfil fechado.
+ * Se o PC não combina com a identidade guardada, ou se o país do proxy mudou, pergunta antes.
+ * Desistir deixa o perfil fechado. `answers` são as respostas que a pessoa já deu.
  */
-export async function openProfile(profile, askDownload) {
+export async function openProfile(profile, askDownload, answers = {}) {
   const { id, name } = profile;
   try {
-    await api('POST', `/profiles/${id}/open`);
+    await api('POST', `/profiles/${id}/open`, { identity: 'ask', ...answers });
   } catch (error) {
     if (error.code === 'ENGINE_NOT_INSTALLED') {
       if (!(await askDownload(profile, error))) return;
-      return openProfile(profile, (_, again) => { throw again; }); // sumiu logo depois de baixar: mostra o erro
+      return openProfile(profile, (_, again) => { throw again; }, answers); // sumiu logo depois de baixar: mostra o erro
+    }
+    if (error.code === 'IDENTITY_CHANGED') {
+      const identity = await askIdentity(name, error.message);
+      return identity && openProfile(profile, askDownload, { ...answers, identity });
     }
     if (error.code !== 'COUNTRY_CHANGED') throw error;
     if (!confirm(`${name}: ${error.message} O fuso e o idioma vão mudar junto. Abrir mesmo assim?`)) return;
-    await api('POST', `/profiles/${id}/open`, { force: true });
+    return openProfile(profile, askDownload, { ...answers, force: true });
   }
 }

@@ -8,6 +8,7 @@ import * as fingerprintCleanup from './007-fingerprint-cleanup.js';
 import * as seed from './008-seed.js';
 import * as sealSecrets from './009-seal-secrets.js';
 import * as clearcote from './010-clearcote.js';
+import * as hardwareIdentity from './011-hardware-identity.js';
 
 /**
  * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
@@ -25,4 +26,5 @@ export const MIGRATIONS = [
   seed.up,
   sealSecrets.up,
   clearcote.up,
+  hardwareIdentity.up,
 ];
