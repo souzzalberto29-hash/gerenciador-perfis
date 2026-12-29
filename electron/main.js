@@ -22,7 +22,7 @@ function createWindow(url, accountUrl) {
     height: 820,
     minWidth: 560,
     minHeight: 420,
-    title: `Gerenciador de Perfis ${app.getVersion()}`,
+    title: `Ads Profiles ${app.getVersion()}`,
     webPreferences: { nodeIntegration: false, contextIsolation: true, sandbox: true },
   });
   mainWindow.on('page-title-updated', (event) => event.preventDefault()); // mantém a versão no título
