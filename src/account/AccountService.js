@@ -16,6 +16,7 @@ const BLOCKED = {
 /**
  * A conta que está usando o programa: entra, sai e confirma com o servidor de tempos em tempos.
  * `onEnter(authorization)` prepara os dados da empresa e `onLeave()` fecha tudo dela.
+ * `onReady()` vem depois de `onEnter`, quando `shop` já pode ser chamado.
  */
 export class AccountService {
   #config;
@@ -23,6 +24,7 @@ export class AccountService {
   #store;
   #onEnter;
   #onLeave;
+  #onReady;
   #now;
   #installation;
   /** { token, text, authorization, receivedAt } de quem está dentro, ou null */
@@ -32,13 +34,14 @@ export class AccountService {
   #timer = null;
   #stopped = false;
 
-  constructor({ account, version, dataDir, onEnter, onLeave, now = Date.now }) {
+  constructor({ account, version, dataDir, onEnter, onLeave, onReady, now = Date.now }) {
     this.#config = account;
     this.#client = createAccountClient({ url: account.url, version });
     this.#store = new SessionStore(dataDir);
     this.#installation = this.#store.installation();
     this.#onEnter = onEnter;
     this.#onLeave = onLeave;
+    this.#onReady = onReady;
     this.#now = now;
   }
 
@@ -152,6 +155,21 @@ export class AccountService {
     });
   }
 
+  /** Pergunta à loja de proxies do servidor, em nome de quem está dentro. */
+  async shop(route, body) {
+    this.assertSignedIn();
+    const session = this.#session;
+    let answer;
+    try {
+      answer = await this.#client.shop(route, body, session.token);
+    } catch (error) {
+      if (error.code === 'SESSAO_ENCERRADA') this.renew().catch((reason) => logger.error('Falha ao confirmar a conta', reason)); // é ele que põe para fora
+      throw error;
+    }
+    if (this.#session?.token !== session.token) throw new AppError(BLOCKED.signed_out.message, BLOCKED.signed_out); // trocou de conta no meio
+    return answer;
+  }
+
   /** Quem acabou de pagar ou de voltar à internet não precisa esperar a próxima confirmação. */
   async assertCanOpen() {
     if (this.status !== 'active') await this.renew();
@@ -170,6 +188,7 @@ export class AccountService {
   async #enter(session) {
     await this.#onEnter(session.authorization);
     this.#session = session;
+    this.#onReady?.();
   }
 
   async #leave() {

@@ -520,7 +520,7 @@ test('backup de um banco antigo é atualizado numa cópia, sem mudar o backup', 
   const backup = await run();
   const file = path.join(dest, 'backups', backup.id, 'profiles.db');
   const db = new Database(file); // volta à versão 7, de antes da semente
-  db.exec('DROP TABLE IF EXISTS secrets_cleanup; DROP INDEX idx_profiles_seed; ALTER TABLE profiles DROP COLUMN seed; ALTER TABLE profiles DROP COLUMN hardware_identity; PRAGMA user_version = 7;');
+  db.exec('DROP TABLE purchases; DROP TABLE purchase_orders; DROP TABLE IF EXISTS secrets_cleanup; DROP INDEX idx_profiles_seed; ALTER TABLE profiles DROP COLUMN seed; ALTER TABLE profiles DROP COLUMN hardware_identity; PRAGMA user_version = 7;');
   db.close();
   const main = path.join(dest, 'backups', backup.id, 'manifest.json');
   const manifest = JSON.parse(await fs.readFile(main, 'utf8'));

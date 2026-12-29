@@ -1,6 +1,7 @@
 import { AppError } from '../utils/errors.js';
 
 const TIMEOUT_MS = 15000;
+const PIX_TIMEOUT_MS = 60000;
 
 export class AccountOfflineError extends AppError {
   constructor(cause) {
@@ -11,7 +12,7 @@ export class AccountOfflineError extends AppError {
 
 /** Conversa com o servidor de contas. Não escreve senha nem código da sessão em log. */
 export function createAccountClient({ url, version }) {
-  async function post(route, body, token) {
+  async function post(route, body, token, timeoutMs = TIMEOUT_MS) {
     let res;
     let data;
     try {
@@ -20,7 +21,7 @@ export function createAccountClient({ url, version }) {
         headers: { 'content-type': 'application/json', ...(token && { authorization: `Bearer ${token}` }) },
         body: JSON.stringify(body),
         redirect: 'error', // a senha não segue para outro endereço
-        signal: AbortSignal.timeout(TIMEOUT_MS),
+        signal: AbortSignal.timeout(timeoutMs),
       });
       data = await res.json();
     } catch (error) {
@@ -38,5 +39,7 @@ export function createAccountClient({ url, version }) {
       { email, senha: password, instalacao: installation, computador: computer, versao: version }),
     renew: (token) => post('renovar', { versao: version }, token),
     logout: (token) => post('sair', {}, token),
+    /** Rotas de proxies. Gerar um Pix fala com três serviços e pode demorar. */
+    shop: (route, body, token) => post(route, body, token, /(comprar|renovar)$/.test(route) ? PIX_TIMEOUT_MS : TIMEOUT_MS),
   };
 }

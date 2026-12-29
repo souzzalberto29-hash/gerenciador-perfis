@@ -14,6 +14,8 @@ export async function startFakeAccounts(t) {
     maxProfiles: 10, paidUntil: null, down: false, requests: [], sessions,
     companies: { 'ana@teste.com': COMPANY_A, 'bia@teste.com': COMPANY_B },
     tamper: (text) => text,
+    /** Loja de proxies: (rota, dados, e-mail) => [status, corpo]. Por padrão, a venda está desligada. */
+    shop: (route) => [200, route === 'minhas' ? { a_venda: false, proxies: [], compras: [] } : { a_venda: false, tipos: [] }],
     now: Date.now,
   };
   const authorize = ({ email, installation }) => {
@@ -34,6 +36,7 @@ export async function startFakeAccounts(t) {
     }
     if (!sessions.has(token)) return [401, { error: { code: 'SESSAO_ENCERRADA', message: 'Entre de novo.' } }];
     if (route === '/api/app/renovar') return [200, { autorizacao: authorize(sessions.get(token)) }];
+    if (route.startsWith('/api/app/proxies/')) return fake.shop(route.split('/').at(-1), body, sessions.get(token).email);
     sessions.delete(token);
     return [200, { ok: true }];
   };

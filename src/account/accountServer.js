@@ -34,9 +34,13 @@ export async function createAccountBackend(config, createBackend) {
           backupPath: config.backupPath && `${config.backupPath} (${empresa.id.slice(0, 8)})`,
         }),
         company: { id: empresa.id, owner },
+        shop: (route, body) => account.shop(route, body),
         enginesPath: config.enginesPath ?? path.join(dataDir, 'engines'), // navegadores baixados servem a todas
         maxProfiles: () => account.maxProfiles,
       });
+    },
+    onReady() {
+      company.purchases.start();
     },
     async onLeave() {
       const leaving = company;

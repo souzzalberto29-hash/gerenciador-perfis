@@ -20,11 +20,11 @@ test('interface: criar, abrir, fechar, editar, buscar e apagar', async (t) => {
 
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('<img src=x onerror=alert(1)>');
-  await page.getByLabel('Proxy').fill('ruim');
+  await page.locator('#form').getByLabel('Proxy').fill('ruim');
   await page.getByRole('button', { name: 'Salvar' }).click();
   await page.getByText('proxy inválido').waitFor();
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/form.png` });
-  await page.getByLabel('Proxy').fill('socks5://1.2.3.4:1080:maria:segredo');
+  await page.locator('#form').getByLabel('Proxy').fill('socks5://1.2.3.4:1080:maria:segredo');
   await page.getByLabel('Tags').fill('loja, , teste');
   await page.getByRole('button', { name: 'Salvar' }).click();
 

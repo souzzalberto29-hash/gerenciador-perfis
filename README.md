@@ -86,6 +86,11 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `POST /proxies/import` | cadastra a lista em `text`, um por linha (`default_type` e `tags` opcionais) |
 | `POST /proxies/:id/test` | descobre IP de saída, país, fuso e latência |
 | `POST /proxies/:id/rotate` | pede IP novo pelo link do fornecedor (perfis precisam estar fechados) |
+| `GET /purchases` | se a compra está ligada e as compras em andamento |
+| `GET /purchases/catalog` | tipos, preços e países à venda |
+| `POST /purchases` | gera o Pix (`kind`, `country`, `profile_id` opcional) |
+| `GET /purchases/:id` | situação do Pix; em `delivered`, a proxy já está em `/proxies` |
+| `POST /proxies/:id/renew` | gera o Pix para manter o mesmo IP por mais 30 dias |
 
 ```bash
 curl -X POST http://127.0.0.1:3777/profiles -H "Content-Type: application/json" \
@@ -116,6 +121,14 @@ O programa pede login em `app.adsprofiles.com` (veja `src/account/official.js`).
 - **Dados:** a primeira empresa que entrar fica com a pasta atual, depois de uma cópia do banco. As outras usam `empresas/<id>/`. `empresa.json` diz de quem é a pasta principal: não apague.
 
 O `npm run smoke` precisa de uma conta de teste em `SMOKE_EMAIL` e `SMOKE_PASSWORD`. No GitHub, elas ainda precisam ser cadastradas como segredos: sem isso, a publicação para no teste do instalador.
+
+## Compra de proxies
+
+Só com login, e só aparece quando o servidor liga a venda. O programa manda o tipo e o país; preço, Pix e compra do IP são do servidor (`ads-profiles-servidor`), e nenhuma chave de fornecedor passa por aqui.
+
+- A proxy paga entra na lista de proxies e no perfil escolhido, mesmo se o Pix for pago com o programa fechado.
+- Ela serve a um perfil só. O endereço não muda, e só dá para apagar depois de vencer.
+- Três dias antes de vencer, o aviso aparece nas telas Perfis e Proxies. Sem renovar, o IP se perde.
 
 ## Navegador de cada perfil
 

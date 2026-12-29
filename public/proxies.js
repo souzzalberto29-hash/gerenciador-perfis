@@ -50,11 +50,14 @@ function row(proxy) {
   const tr = document.createElement('tr');
   tr.dataset.id = proxy.id;
   const disabled = busy.has(proxy.id);
+  const { purchase } = proxy;
+  const active = purchase && !purchase.expired;
   const exit = proxy.last_ip
     ? [{ text: proxy.last_ip }, { text: [proxy.last_country, proxy.last_timezone].filter(Boolean).join(', ') || 'País não informado', className: 'muted' }]
     : [{ text: 'Desconhecida', className: 'muted' }];
   tr.append(
     lines('name', { text: proxy.name || 'Sem apelido', className: proxy.name ? '' : 'muted' }, { text: proxy.address, className: 'proxy' },
+      purchase && { text: `Comprada aqui, ${active ? 'vence' : 'venceu'} em ${new Date(purchase.expires_at).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`, className: active ? 'muted' : 'bad' },
       proxy.tags.length > 0 && { text: proxy.tags.join(', '), className: 'muted' }),
     lines('exit', ...exit),
     testCell(proxy),
@@ -63,9 +66,10 @@ function row(proxy) {
     actionsCell(
       button('Testar', 'test', { disabled, className: 'primary' }),
       ...(proxy.has_rotation_url ? [button('Girar IP', 'rotate', { disabled })] : []),
+      ...(active ? [button('Renovar', 'renew')] : []), // quem responde é o purchases.js
       button('Perfis', 'users'),
       button('Editar', 'edit', { disabled }),
-      button('Apagar', 'delete', { disabled: disabled || proxy.profiles.length > 0, className: 'danger' }),
+      button('Apagar', 'delete', { disabled: disabled || proxy.profiles.length > 0 || active, className: 'danger' }),
     ),
   );
   return tr;
@@ -232,7 +236,7 @@ onSubmit(usersForm, async () => {
 
 $('proxy-rows').addEventListener('click', (event) => {
   const action = event.target.closest('button')?.dataset.action;
-  if (!action) return;
+  if (!action || action === 'renew') return;
   const { id } = event.target.closest('tr').dataset;
   const proxy = proxies.find((p) => p.id === id);
   if (action === 'test') test(id);

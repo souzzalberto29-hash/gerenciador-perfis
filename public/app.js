@@ -2,6 +2,7 @@ import { refreshBackup } from './backup.js';
 import { FINGERPRINT, offerDownload } from './engineDownload.js';
 import { engineChange, engineName, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies } from './proxies.js';
+import { refreshPurchases } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
 
@@ -525,6 +526,7 @@ let offline = false;
 async function poll() {
   try {
     await refresh();
+    await refreshPurchases();
     if (view === 'proxies') await refreshProxies();
     if (view === 'backup') await refreshBackup();
     if (offline) showError($('message'), null);

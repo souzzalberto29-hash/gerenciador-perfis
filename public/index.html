@@ -40,6 +40,7 @@
       <button type="button" data-tab="trash" aria-pressed="false">Lixeira</button>
     </div>
     <p id="account-warning" class="notice bad" role="status" hidden></p>
+    <p id="expiring" class="notice" role="status" hidden></p>
     <p id="message" class="error" role="alert" hidden></p>
 
     <div class="panel" data-panel="profiles">
@@ -104,6 +105,8 @@
   <main data-screen="proxies" hidden>
     <div class="tabs"><h2>Proxies</h2></div>
     <p id="proxy-message" class="error" role="alert" hidden></p>
+    <p id="orders" class="notice" role="status" hidden></p>
+    <p id="expiring-proxies" class="notice" role="status" hidden></p>
     <p id="unprotected" class="notice" role="status" hidden></p>
     <div id="old-copies" class="notice" hidden>
       <p id="old-copies-text"></p>
@@ -114,6 +117,7 @@
         <div class="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg><input id="proxy-search" type="search" placeholder="Filtrar por apelido, endereço, IP ou país" aria-label="Filtrar proxies"></div>
       </div>
       <div class="toolbar">
+        <button id="buy-proxy" type="button" class="primary" hidden>Comprar proxy</button>
         <button id="import" type="button" class="primary">Importar lista</button>
         <button id="new-proxy" type="button">Novo proxy</button>
         <button id="test-all" type="button">Testar todos</button>
@@ -265,6 +269,36 @@
         <button type="submit" class="primary">Salvar</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="buy" aria-labelledby="buy-title">
+    <form id="buy-form" autocomplete="off">
+      <h2 id="buy-title">Comprar proxy</h2>
+      <label>Tipo <select name="kind"></select></label>
+      <label>País <select name="country"></select></label>
+      <label>Perfil que vai usar
+        <select name="profile"></select>
+        <small>Cada proxy comprada serve a um perfil só.</small>
+      </label>
+      <p class="muted">O pagamento é por Pix e vale por 30 dias. Não há cobrança automática: avisamos 3 dias antes de vencer. Sem renovar, o IP se perde.</p>
+      <p id="buy-error" class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
+        <button type="submit" class="primary">Gerar Pix</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="pix" aria-labelledby="pix-title">
+    <h2 id="pix-title"></h2>
+    <p id="pix-amount"></p>
+    <div id="pix-pay">
+      <div id="pix-qr"></div>
+      <label>Pix copia e cola <input id="pix-code" readonly spellcheck="false"></label>
+      <button id="pix-copy" type="button" class="primary">Copiar código</button>
+    </div>
+    <p id="pix-status" role="status"></p>
+    <div class="actions"><button id="pix-close" type="button">Fechar janela</button></div>
   </dialog>
 
   <dialog id="importer" aria-labelledby="import-title">

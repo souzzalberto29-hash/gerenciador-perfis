@@ -8,6 +8,7 @@ import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
 import { ProxyService } from './proxy/ProxyService.js';
+import { PurchaseService } from './proxy/PurchaseService.js';
 import { ProxyStore } from './proxy/ProxyStore.js';
 import { createEngineCatalog } from './engine/catalog.js';
 import { EngineInstaller } from './engine/EngineInstaller.js';
@@ -40,13 +41,14 @@ async function createBackend(config) {
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage,
   });
+  const purchases = new PurchaseService({ db, proxyStore, profileManager, shop: config.shop });
   const backupService = new BackupService({
     db, dbPath: config.dbPath, profilesDir: config.profilesPath, proxyStore, locks,
     defaultDestination: config.backupPath, pickFolder: config.pickFolder,
     company: config.company, assertRoom: () => profileManager.assertRoom(),
   });
   await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
-  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, engines, db, allowedOrigins: config.allowedOrigins, readPc: config.readPc });
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, purchases, engines, db, allowedOrigins: config.allowedOrigins, readPc: config.readPc });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
@@ -66,7 +68,7 @@ async function createBackend(config) {
   /** Fecha os navegadores, espera `drain` (os pedidos em andamento) e só então fecha o banco. */
   async function stop(drain) {
     clearInterval(purgeTimer);
-    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), backupService.stop()]);
+    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), backupService.stop(), purchases.stop()]);
     await drain?.();
     await Promise.all([purging, updating]);
     db.close();
@@ -74,7 +76,7 @@ async function createBackend(config) {
   }
 
   return {
-    app, profileManager, browserLauncher, proxyStore, proxyService, backupService, stop,
+    app, profileManager, browserLauncher, proxyStore, proxyService, purchases, backupService, stop,
     get openCount() {
       return browserLauncher.openCount;
     },

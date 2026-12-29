@@ -147,7 +147,9 @@ export class ProfileManager {
       this.#db.transaction(() => {
         this.assertRoom();
         const chosen = this.#freeSeed(seed);
-        this.#statements.insert.run({ ...row, seed: chosen, hardware_identity: chosen === seed ? snapshot : null, proxy_id: findProxyId() });
+        const proxyId = findProxyId();
+        this.#proxies.assertFreeFor(proxyId);
+        this.#statements.insert.run({ ...row, seed: chosen, hardware_identity: chosen === seed ? snapshot : null, proxy_id: proxyId });
       })();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
@@ -198,7 +200,11 @@ export class ProfileManager {
       engine: engine === undefined ? current.engine : normalizeEngine(engine),
       updated_at: new Date().toISOString(),
     };
-    this.#db.transaction(() => this.#statements.update.run({ ...row, proxy_id: findProxyId() }))();
+    this.#db.transaction(() => {
+      const proxyId = findProxyId();
+      if (proxyId !== current.proxy_id) this.#proxies.assertFreeFor(proxyId, id);
+      this.#statements.update.run({ ...row, proxy_id: proxyId });
+    })();
     logger.info('Perfil alterado', { id });
     return this.getProfileById(id);
   }

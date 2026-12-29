@@ -132,6 +132,11 @@ small { color: var(--muted); font-weight: 400; }
 #proxy-rows td.test, #proxy-rows td.users { max-width: 230px; }
 #proxy-rows .actions { flex-wrap: wrap; min-width: 250px; }
 
+/* Compra de proxy */
+#pix-amount { margin: 8px 0 14px; font-size: 26px; font-weight: 600; }
+#pix-pay { display: grid; gap: 12px; }
+#pix-qr svg { display: block; width: min(240px, 100%); margin: auto; border-radius: 8px; background: #fff; fill: #000; }
+
 /* Backup */
 .scroll { overflow-y: auto; }
 .notice { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); }

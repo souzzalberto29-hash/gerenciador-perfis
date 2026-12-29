@@ -61,6 +61,9 @@ export class ProxyStore {
         'UPDATE proxies SET last_test_at = @now, last_test_ok = 0, last_test_error = @error WHERE id = @id',
       ),
       acceptCountry: db.prepare('UPDATE proxies SET accepted_country = last_country WHERE id = ?'),
+      purchases: db.prepare('SELECT proxy_id, kind, country, expired, expires_at FROM purchases'),
+      purchased: db.prepare('SELECT expired FROM purchases WHERE proxy_id = ?').pluck(),
+      otherProfile: db.prepare('SELECT name, deleted_at FROM profiles WHERE proxy_id = ? AND id IS NOT ? ORDER BY deleted_at IS NOT NULL'),
       rotated: db.prepare('UPDATE proxies SET rotation_requested_at = ? WHERE id = ?'),
     };
   }
@@ -123,6 +126,20 @@ export class ProxyStore {
     return this.#findSame(connection) ?? this.#insert(connection);
   }
 
+  /** Para a proxy comprada aqui: usa a cadastrada igual ou cadastra. */
+  receive(data, name) {
+    const connection = normalizeConnection(data);
+    return this.#findSame(connection) ?? this.#insert(connection, { name });
+  }
+
+  /** Proxy comprada aqui serve a um perfil só. Conta também quem está na lixeira, que pode voltar. */
+  assertFreeFor(id, profileId = null) {
+    if (this.#sql.purchased.get(id) === undefined) return;
+    const other = this.#sql.otherProfile.get(id, profileId);
+    if (!other) return;
+    throw new ConflictError(`Esta proxy foi comprada para um perfil só e já está no perfil ${other.name}${other.deleted_at ? ', na lixeira' : ''}.`, 'PROXY_EXCLUSIVE');
+  }
+
   /** Altera só os campos enviados. Senha e link: undefined mantém, vazio apaga. */
   update(id, data) {
     const current = this.#row(id);
@@ -146,6 +163,9 @@ export class ProxyStore {
     };
     const newRotationUrl = rotationUrl === undefined ? undefined : normalizeRotationUrl(rotationUrl);
     const same = this.#findSame(connection);
+    if (same !== id && this.#sql.purchased.get(id) !== undefined) {
+      throw new ConflictError('Esta proxy foi comprada aqui: só dá para mudar o apelido e as etiquetas.', 'PROXY_PURCHASED');
+    }
     if (same && same !== id) throw new ConflictError('Já existe outro proxy com estes dados', 'PROXY_DUPLICATE');
 
     this.#db.transaction(() => {
@@ -169,6 +189,9 @@ export class ProxyStore {
     const trashed = this.#sql.trashed.get(id);
     if (trashed) {
       throw new ConflictError(`Este proxy está guardado para ${trashed} perfil(is) na lixeira. Apague-os de vez antes.`, 'PROXY_IN_USE');
+    }
+    if (this.#sql.purchased.get(id) === 0) {
+      throw new ConflictError('Esta proxy foi comprada aqui e ainda está valendo. Dá para apagar depois que ela vencer.', 'PROXY_PURCHASED');
     }
     this.#sql.delete.run(id);
     logger.info('Proxy apagado', { id });
@@ -250,6 +273,7 @@ export class ProxyStore {
     const profiles = this.#sql.profiles.all();
     const usedBy = Map.groupBy(profiles, (profile) => profile.proxy_id);
     const alerts = findAlerts(this.#sql.all.all(), usedBy);
+    const purchases = new Map(this.#sql.purchases.all().map(({ proxy_id: id, expired, ...purchase }) => [id, { ...purchase, expired: Boolean(expired) }]));
     return rows.map((row) => ({
       ...row,
       address: formatProxy({ ...row, username: null }),
@@ -257,6 +281,7 @@ export class ProxyStore {
       has_password: Boolean(row.has_password),
       has_rotation_url: Boolean(row.has_rotation_url),
       last_test_ok: row.last_test_ok === null ? null : Boolean(row.last_test_ok),
+      purchase: purchases.get(row.id) ?? null, // comprada aqui: tipo, país e vencimento
       profiles: (usedBy.get(row.id) ?? []).map(({ id, name }) => ({ id, name })),
       alerts: [...this.#secrets.alerts(row.id), ...(alerts.get(row.id) ?? [])],
     }));
