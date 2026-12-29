@@ -97,7 +97,7 @@ para cada IP de saída. Para trocar, defina `IP_LOOKUP_URL`; as opções compara
 
 ## Conta e login
 
-O login está pronto, mas **desligado** até o servidor de contas ser publicado. Para ligar, preencha o endereço e a chave pública em `src/account/official.js`. Em desenvolvimento, use `ACCOUNT_URL` e `ACCOUNT_PUBLIC_KEY` (o programa instalado ignora as duas).
+O programa pede login em `app.adsprofiles.com` (veja `src/account/official.js`). Em desenvolvimento, `ACCOUNT_URL` e `ACCOUNT_PUBLIC_KEY` apontam para outro servidor (o programa instalado ignora as duas).
 
 - **Sem login**, só respondem `/health`, `/account` e a tela de entrar. O banco nem é aberto.
 - **Sem internet**, funciona por 3 dias desde a última confirmação. Depois mostra a lista, mas não abre perfis.
@@ -106,7 +106,7 @@ O login está pronto, mas **desligado** até o servidor de contas ser publicado.
 - **Limite de perfis:** vale ao criar, importar e restaurar. A lixeira não conta.
 - **Dados:** a primeira empresa que entrar fica com a pasta atual, depois de uma cópia do banco. As outras usam `empresas/<id>/`. `empresa.json` diz de quem é a pasta principal: não apague.
 
-Ao ligar o login, o `npm run smoke` precisa de uma conta de teste, porque hoje ele cria um perfil sem entrar.
+O `npm run smoke` precisa de uma conta de teste em `SMOKE_EMAIL` e `SMOKE_PASSWORD`. No GitHub, elas ainda precisam ser cadastradas como segredos: sem isso, a publicação para no teste do instalador.
 
 ## Navegador de cada perfil
 

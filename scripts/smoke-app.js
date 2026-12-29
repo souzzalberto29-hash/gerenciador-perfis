@@ -1,6 +1,7 @@
 /**
  * Abre o aplicativo empacotado de verdade, cria um perfil e abre o navegador dele.
  * Usa uma pasta de dados temporária: não toca nos seus perfis.
+ * Precisa de uma conta de teste em SMOKE_EMAIL e SMOKE_PASSWORD.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -9,6 +10,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { _electron } from 'playwright';
 
+const { SMOKE_EMAIL, SMOKE_PASSWORD } = process.env;
+if (!SMOKE_EMAIL || !SMOKE_PASSWORD) throw new Error('Defina SMOKE_EMAIL e SMOKE_PASSWORD com uma conta de teste');
+
 const executablePath = process.argv[2]
   ?? fileURLToPath(new URL('../dist/win-unpacked/Gerenciador de Perfis.exe', import.meta.url));
 const dataDir = await fs.mkdtemp(path.join(os.tmpdir(), 'perfis-app-'));
@@ -16,6 +20,9 @@ const app = await _electron.launch({ executablePath, args: [`--user-data-dir=${d
 try {
   const page = await app.firstWindow();
   page.setDefaultTimeout(30000);
+  await page.getByLabel('E-mail').fill(SMOKE_EMAIL);
+  await page.getByLabel('Senha', { exact: true }).fill(SMOKE_PASSWORD);
+  await page.getByRole('button', { name: 'Entrar' }).click();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Teste');
   await page.getByLabel('Navegador').selectOption('playwright'); // o que vem no instalador; o recomendado exige download

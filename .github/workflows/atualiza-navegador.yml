@@ -57,6 +57,9 @@ jobs:
         run: npm run dist
 
       - name: Instala de verdade e testa
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
         if: steps.versao.outputs.mudou || inputs.testar_tudo
         shell: pwsh
         run: |

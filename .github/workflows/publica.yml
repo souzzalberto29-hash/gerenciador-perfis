@@ -45,6 +45,9 @@ jobs:
         env: { HEADED: '1' }
       - run: npm run dist
       - name: Instala de verdade e testa
+        env:
+          SMOKE_EMAIL: ${{ secrets.SMOKE_EMAIL }}
+          SMOKE_PASSWORD: ${{ secrets.SMOKE_PASSWORD }}
         shell: pwsh
         run: |
           $setup = Get-Item dist/Gerenciador-de-Perfis-Setup-*.exe
