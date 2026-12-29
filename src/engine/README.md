@@ -63,7 +63,12 @@ pela Chrome Web Store e uso prolongado.
 ## Falhas conhecidas, medidas em 29/12/2026
 
 - **O Fingerprint.com liga perfis do mesmo PC.** Dois perfis Clearcote, com sementes e pastas diferentes, sem proxy e no mesmo
-  IP, receberam o **mesmo identificador de visitante**. O Chrome real recebeu outro. Falta medir com um proxy por perfil.
+  IP, receberam o **mesmo identificador de visitante**. O Chrome real recebeu outro. Medido com
+  proxy (29/12/2026, um proxy só): trocar apenas o IP, com o mesmo fuso e idioma, já mudou o identificador. Dois perfis no
+  mesmo proxy voltaram a receber o mesmo. Ou seja, quem separa os perfis ali é o IP, não a semente. A demonstração avisa que
+  usa menos sinais que o serviço pago, então isso não garante o resultado em sites reais.
+- O mesmo teste acusou **VPN por fuso diferente**: o ipwho.is pôs o IP do proxy em Los Angeles e o Fingerprint.com, em Dallas.
+  O perfil usa o fuso do ipwho.is. Era um IP de datacenter; falta medir com um IP residencial ou de provedor (ISP).
 - **O Fingerprint.com não o reconhece como Chrome:** diz "Chromium-Based Browser", sem versão. No Chrome real, diz "Chrome 159".
   Mesmo assim, não acusou robô nem navegador adulterado.
 - **Faltam recursos do WebGPU** que o Chrome tem na mesma placa: `shader-f16`, `subgroups` e `subgroup-size-control`. É do motor,
