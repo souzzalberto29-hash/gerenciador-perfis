@@ -58,6 +58,9 @@ function row(proxy) {
   tr.append(
     lines('name', { text: proxy.name || 'Sem apelido', className: proxy.name ? '' : 'muted' }, { text: proxy.address, className: 'proxy' },
       purchase && { text: `Comprada aqui, ${active ? 'vence' : 'venceu'} em ${new Date(purchase.expires_at).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`, className: active ? 'muted' : 'bad' },
+      active && purchase.late_since && {
+        text: `É a proxy que você pagou em ${new Date(purchase.late_since).toLocaleDateString('pt-BR')}. Deu um problema na hora e ela chegou depois.`, className: 'muted',
+      },
       proxy.tags.length > 0 && { text: proxy.tags.join(', '), className: 'muted' }),
     lines('exit', ...exit),
     testCell(proxy),

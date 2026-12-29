@@ -4,7 +4,7 @@ export function createFakeShop() {
   const refuse = (status, code, message) => [status, { error: { code, message } }];
   const charge = (email, fields) => {
     const c = {
-      id: `c${shop.charges.size + 1}`, situacao: 'pendente', valor_centavos: 3500, proxy: null, expira_em: null, criada_em: '2029-12-31T00:00:00.000Z', ...fields,
+      id: `c${shop.charges.size + 1}`, situacao: 'pendente', valor_centavos: 3500, proxy: null, atrasou: false, expira_em: null, criada_em: '2029-12-31T00:00:00.000Z', ...fields,
     };
     shop.charges.set(c.id, { ...c, email });
     return [200, { ...c, copia_e_cola: '00020126pix', qr: { tamanho: 21, desenho: 'M0 0h1v1h-1z' } }];
@@ -18,7 +18,7 @@ export function createFakeShop() {
     }
     c.proxy = `s${shop.proxies.length + 1}`;
     shop.proxies.push({
-      id: c.proxy, cobranca: id, tipo: c.tipo, pais: c.pais, situacao: 'pronta', ip: `203.0.113.${shop.proxies.length + 1}`, vence_em: shop.expiresAt, email: c.email,
+      id: c.proxy, cobranca: id, tipo: c.tipo, pais: c.pais, situacao: 'pronta', atrasou_desde: c.atrasou ? c.criada_em : null, ip: `203.0.113.${shop.proxies.length + 1}`, vence_em: shop.expiresAt, email: c.email,
     });
   };
   shop.answer = (route, body, email) => {

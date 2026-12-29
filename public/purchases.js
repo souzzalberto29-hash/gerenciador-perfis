@@ -21,6 +21,7 @@ let waiting = null;
 const STATUS_TEXT = {
   pending: 'Esperando o pagamento. Pode fechar esta janela: a compra continua sozinha.',
   paid: 'Pagamento recebido. Preparando a proxy, leva cerca de um minuto.',
+  late: 'Pagamento confirmado. Tivemos um problema na hora da entrega, e ela será feita sozinha assim que for resolvido. Você não precisa pagar de novo e pode fechar esta janela.',
   review: 'Pagamento recebido, mas a entrega está em análise. Já fomos avisados e vamos resolver.',
   expired: 'Este Pix venceu. Feche e gere outro.',
 };
@@ -31,7 +32,9 @@ export async function refreshPurchases() {
   $('buy-proxy').hidden = !onSale;
   $('orders').hidden = !orders.length;
   $('orders').textContent = orders.map((order) => `${order.renewal ? 'Renovação' : 'Compra'} de proxy ${KINDS[order.kind]} ${order.country}: `
-    + (order.status === 'review' ? 'em análise. Já fomos avisados e vamos resolver.' : 'paga, sendo preparada.')).join(' ');
+    + (order.status === 'review' ? 'em análise. Já fomos avisados e vamos resolver.'
+      : order.late ? `paga. Tivemos um problema na hora, e ela ${order.renewal ? 'será feita' : 'chega aqui'} sozinha. Não precisa pagar de novo.`
+        : 'paga, sendo preparada.')).join(' ');
   const limit = Date.now() + WARN_DAYS * DAY_MS;
   const expiring = (await loadProxies()).filter(({ purchase }) => purchase && !purchase.expired && Date.parse(purchase.expires_at) <= limit);
   const text = expiring.map((proxy) => `A proxy ${proxy.host}${proxy.profiles.length ? `, do perfil ${proxy.profiles[0].name},` : ''} vence em ${day(proxy.purchase.expires_at)}.`);
@@ -86,7 +89,7 @@ function drawQr({ size, path }) {
 }
 
 function showStatus(order, profileName) {
-  $('pix-status').textContent = STATUS_TEXT[order.status]
+  $('pix-status').textContent = STATUS_TEXT[order.status === 'paid' && order.late ? 'late' : order.status]
     ?? (order.renewal ? 'Pronto! A proxy foi renovada, com o mesmo IP.' : `Pronto! A proxy já está na sua lista${profileName ? ` e no perfil ${profileName}` : ''}.`);
   $('pix-status').className = order.status === 'delivered' ? 'good' : '';
   $('pix-pay').hidden = order.status !== 'pending';

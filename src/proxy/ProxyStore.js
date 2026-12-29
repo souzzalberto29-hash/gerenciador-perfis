@@ -61,7 +61,7 @@ export class ProxyStore {
         'UPDATE proxies SET last_test_at = @now, last_test_ok = 0, last_test_error = @error WHERE id = @id',
       ),
       acceptCountry: db.prepare('UPDATE proxies SET accepted_country = last_country WHERE id = ?'),
-      purchases: db.prepare('SELECT proxy_id, kind, country, expired, expires_at FROM purchases'),
+      purchases: db.prepare('SELECT proxy_id, kind, country, expired, expires_at, late_since FROM purchases'),
       purchased: db.prepare('SELECT expired FROM purchases WHERE proxy_id = ?').pluck(),
       otherProfile: db.prepare('SELECT name, deleted_at FROM profiles WHERE proxy_id = ? AND id IS NOT ? ORDER BY deleted_at IS NOT NULL'),
       rotated: db.prepare('UPDATE proxies SET rotation_requested_at = ? WHERE id = ?'),

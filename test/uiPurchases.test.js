@@ -59,11 +59,18 @@ test('tela: comprar, pagar, receber, renovar e avisos', async (t) => {
   await pix.getByText('Preparando a proxy').waitFor();
   assert.ok(await pix.locator('#pix-pay').isHidden(), 'o QR some: ninguém paga duas vezes');
   await shot('compra-3-paga');
-  shop.deliver('c1');
-  await pix.getByText('Pronto! A proxy já está na sua lista').waitFor();
+  shop.charges.get('c1').atrasou = true;
+  await pix.getByText('Tivemos um problema na hora da entrega').waitFor();
+  await shot('atraso-1-pix');
   await click('Fechar janela', pix);
-
+  await page.reload();
+  await click('Proxies');
+  await page.locator('#orders').getByText('Compra de proxy ISP BRA: paga. Tivemos um problema na hora, e ela chega aqui sozinha.').waitFor();
+  await shot('atraso-2-lista');
+  shop.deliver('c1');
   const row = page.locator('#proxy-rows tr');
+  await row.getByText('É a proxy que você pagou em').waitFor({ timeout: 40000 });
+  await shot('atraso-3-chegou');
   await row.getByText('Comprada aqui, vence em').waitFor();
   await row.getByText(evil).waitFor();
   assert.ok(await row.getByRole('button', { name: 'Apagar' }).isDisabled());
@@ -91,7 +98,7 @@ test('tela: comprar, pagar, receber, renovar e avisos', async (t) => {
   await shot('suporte-1-indisponivel');
   await click('Falar com o suporte', buy);
   const support = page.locator('#support');
-  assert.match(await support.getByLabel('O que está acontecendo?').inputValue(), /^Não consegui comprar uma proxy IPv4 \(BRA\)\. Apareceu: "A compra de proxies está indisponível/);
+  assert.match(await support.getByLabel('O que está acontecendo?').inputValue(), /^Não consegui comprar uma proxy IPv4 \(USA\)\. Apareceu: "A compra de proxies está indisponível/);
   await support.getByText('A resposta chega no e-mail ana@teste.com').waitFor();
   assert.equal(await support.getByRole('link', { name: 'Chamar no WhatsApp' }).getAttribute('href'), `${fake.account.url}/suporte`);
   await shot('suporte-2-escrever');

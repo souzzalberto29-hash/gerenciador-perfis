@@ -65,7 +65,7 @@ test('compra: o Pix pago põe a proxy no perfil escolhido, e a senha não aparec
   const list = await api('GET', '/proxies');
   const [proxy] = list.body;
   assert.deepEqual([list.body.length, proxy.type, proxy.host, proxy.port, proxy.name], [1, 'socks5', '203.0.113.1', 50101, 'ISP USA']);
-  assert.deepEqual(proxy.purchase, { kind: 'isp', country: 'USA', expired: false, expires_at: shop.expiresAt });
+  assert.deepEqual(proxy.purchase, { kind: 'isp', country: 'USA', expired: false, expires_at: shop.expiresAt, late_since: null });
   assert.deepEqual(proxy.profiles, [{ id: store.id, name: 'Loja' }]);
 
   const everything = JSON.stringify([list.body, (await api('GET', '/purchases')).body]) + await fs.readFile(path.join(dir, 'app.log'), 'utf8');
@@ -143,6 +143,7 @@ test('renovar muda o vencimento e mantém a proxy', async (t) => {
   shop.deliver(pix.id);
   await api('GET', `/purchases/${pix.id}`);
   const [before] = (await api('GET', '/proxies')).body;
+  assert.equal(before.purchase.late_since, null, 'saiu na hora: nenhum aviso de atraso');
   const { status, body: renewal } = await api('POST', `/proxies/${before.id}/renew`);
   assert.deepEqual([status, renewal.renewal], [201, true]);
   assert.deepEqual(shop.calls.at(-1), ['renovar', { proxy: 's1' }]);

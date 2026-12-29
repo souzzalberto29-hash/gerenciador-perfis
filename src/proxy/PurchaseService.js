@@ -11,7 +11,7 @@ const STATUS = { pendente: 'pending', paga: 'paid', entregue: 'delivered', em_an
 
 const toOrder = (c) => ({
   id: c.id, renewal: c.finalidade === 'renovacao', kind: c.tipo, country: c.pais, status: STATUS[c.situacao] ?? 'review',
-  amount_cents: c.valor_centavos, expires_at: c.expira_em, created_at: c.criada_em,
+  late: Boolean(c.atrasou), amount_cents: c.valor_centavos, expires_at: c.expira_em, created_at: c.criada_em,
 });
 const toPix = (c) => ({ ...toOrder(c), code: c.copia_e_cola, qr: { size: c.qr.tamanho, path: c.qr.desenho } });
 
@@ -42,8 +42,8 @@ export class PurchaseService {
       byId: db.prepare('SELECT * FROM purchases WHERE id = ?'),
       byProxy: db.prepare('SELECT * FROM purchases WHERE proxy_id = ?'),
       insert: db.prepare(`
-        INSERT INTO purchases (id, proxy_id, kind, country, expires_at) VALUES (@id, @proxyId, @kind, @country, @expiresAt)
-        ON CONFLICT (proxy_id) DO UPDATE SET id = excluded.id, expires_at = excluded.expires_at, expired = 0
+        INSERT INTO purchases (id, proxy_id, kind, country, expires_at, late_since) VALUES (@id, @proxyId, @kind, @country, @expiresAt, @lateSince)
+        ON CONFLICT (proxy_id) DO UPDATE SET id = excluded.id, expires_at = excluded.expires_at, late_since = excluded.late_since, expired = 0
       `),
       update: db.prepare('UPDATE purchases SET expires_at = @expiresAt, expired = @expired WHERE id = @id'),
       saveOrder: db.prepare('INSERT INTO purchase_orders (id, profile_id) VALUES (?, ?)'),
@@ -145,10 +145,10 @@ export class PurchaseService {
     }
   }
 
-  #receive({ id, cobranca, tipo: kind, pais: country, vence_em: expiresAt }, { tipo: type, ip: host, porta: port, usuario: username, senha: password }) {
+  #receive({ id, cobranca, tipo: kind, pais: country, vence_em: expiresAt, atrasou_desde: lateSince = null }, { tipo: type, ip: host, porta: port, usuario: username, senha: password }) {
     this.#db.transaction(() => {
       const proxyId = this.#store.receive({ type, host, port, username, password }, `${KINDS[kind] ?? kind} ${country}`);
-      this.#sql.insert.run({ id, proxyId, kind, country, expiresAt });
+      this.#sql.insert.run({ id, proxyId, kind, country, expiresAt, lateSince });
       const profileId = this.#sql.order.get(cobranca);
       if (!profileId) return;
       this.#sql.deleteOrder.run(cobranca);
