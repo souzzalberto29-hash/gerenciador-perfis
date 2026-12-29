@@ -115,6 +115,8 @@ form .error { margin: 0; }
 .download .error { margin: 0; }
 #engine-dialog-text { overflow-wrap: anywhere; }
 #engine-dialog .actions { margin-top: 18px; }
+#buy-help { justify-self: start; }
+#support-whatsapp { align-self: center; margin-right: auto; }
 label { display: grid; gap: 4px; font-weight: 600; }
 label input, label textarea, label select, .field select { font-weight: 400; background: var(--bg); }
 .field { display: grid; gap: 4px; }

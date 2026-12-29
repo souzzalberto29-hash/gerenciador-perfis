@@ -1,4 +1,5 @@
 import { loadProxies, refreshProxies } from './proxies.js';
+import { openSupport } from './support.js';
 import { $, api, onSubmit, showError } from './ui.js';
 
 const PIX_POLL_MS = 4000;
@@ -62,6 +63,7 @@ async function openBuy() {
     profileNames = new Map(profiles.map((p) => [p.id, p.name]));
     fillCountries();
     showError($('buy-error'), null);
+    $('buy-help').hidden = true;
     $('buy').showModal();
   } catch (error) {
     showError($('proxy-message'), error);
@@ -121,13 +123,23 @@ function showPix(pix, profileName = '') {
 
 onSubmit(form, async () => {
   const { kind, country, profile } = form.elements;
-  const pix = await api('POST', '/purchases', { kind: kind.value, country: country.value, profile_id: profile.value || null });
+  $('buy-help').hidden = true;
+  const pix = await api('POST', '/purchases', { kind: kind.value, country: country.value, profile_id: profile.value || null })
+    .catch((error) => {
+      $('buy-help').hidden = false;
+      throw error;
+    });
   const chosen = profile.value ? profileNames.get(profile.value) : '';
   $('buy').close();
   showPix(pix, chosen);
 });
 form.elements.kind.addEventListener('change', fillCountries);
 $('buy-proxy').addEventListener('click', openBuy);
+$('buy-help').addEventListener('click', () => {
+  const { kind, country } = form.elements;
+  $('buy').close();
+  openSupport(`Não consegui comprar uma proxy ${KINDS[kind.value]} (${country.value}). Apareceu: "${$('buy-error').textContent}"`);
+});
 $('pix-copy').addEventListener('click', async () => {
   try {
     await navigator.clipboard.writeText($('pix-code').value);

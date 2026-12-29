@@ -80,6 +80,38 @@ test('tela: comprar, pagar, receber, renovar e avisos', async (t) => {
   await click('Fechar janela', pix);
   await page.locator('#expiring-proxies').waitFor({ state: 'hidden' });
 
+  // Sem saldo na loja, a pessoa não fica sem saída.
+  shop.onSale = false;
+  const answer = shop.answer;
+  fake.shop = (route, body, email) => (route === 'loja' ? [200, { ...answer(route, body, email)[1], a_venda: true }] : answer(route, body, email));
+  await click('Comprar proxy');
+  assert.ok(await buy.getByRole('button', { name: 'Falar com o suporte' }).isHidden());
+  await click('Gerar Pix', buy);
+  await buy.getByText('indisponível agora').waitFor();
+  await shot('suporte-1-indisponivel');
+  await click('Falar com o suporte', buy);
+  const support = page.locator('#support');
+  assert.match(await support.getByLabel('O que está acontecendo?').inputValue(), /^Não consegui comprar uma proxy IPv4 \(BRA\)\. Apareceu: "A compra de proxies está indisponível/);
+  await support.getByText('A resposta chega no e-mail ana@teste.com').waitFor();
+  assert.equal(await support.getByRole('link', { name: 'Chamar no WhatsApp' }).getAttribute('href'), `${fake.account.url}/suporte`);
+  await shot('suporte-2-escrever');
+  fake.supportDown = true;
+  await click('Enviar', support);
+  await support.getByText('Não conseguimos enviar agora.').waitFor();
+  assert.notEqual(await support.getByLabel('O que está acontecendo?').inputValue(), '', 'o texto não se perde');
+  fake.supportDown = false;
+  await click('Enviar', support);
+  await support.getByText('Mensagem enviada').waitFor();
+  assert.equal(fake.support.length, 1);
+  assert.equal(fake.support[0][0], 'ana@teste.com');
+  await click('Fechar janela', support);
+  await click('Suporte', page.locator('nav'));
+  await shot('suporte-3-menu');
+  assert.equal(await support.getByLabel('O que está acontecendo?').inputValue(), '');
+  await click('Fechar janela', support);
+  assert.equal(await page.locator('nav [aria-pressed]').count(), 3, 'Suporte abre janela, não é uma tela');
+
+  problems.splice(0, problems.length, ...problems.filter((p) => !/status of 409/.test(p))); // as duas recusas de propósito
   assert.equal(await page.locator('img').count(), 0);
   assert.ok(!(await page.content()).includes('senha-secreta'));
   assert.deepEqual(problems, []);

@@ -68,6 +68,11 @@ export async function createAccountBackend(config, createBackend) {
     res.json(describe());
   });
 
+  app.post('/account/support', express.json(), async (req, res) => {
+    await account.support(req.body);
+    res.json({ sent: true });
+  });
+
   app.use((req, res, next) => {
     account.assertSignedIn();
     next();

@@ -10,6 +10,7 @@ try {
   else {
     $('sign-up').href = account.links.sign_up;
     $('forgot').href = account.links.forgot_password;
+    $('help').href = account.links.support;
   }
 } catch (reason) {
   showError(error, reason);

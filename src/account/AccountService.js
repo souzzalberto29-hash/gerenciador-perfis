@@ -83,7 +83,7 @@ export class AccountService {
       message: status === 'active' || status === 'signed_out' ? null : BLOCKED[status].message,
       email: this.#session?.authorization.pessoa.email ?? null,
       max_profiles: this.#session ? this.maxProfiles : null,
-      links: { sign_up: `${url}/criar-conta`, forgot_password: `${url}/esqueci-a-senha`, account: `${url}/conta` },
+      links: { sign_up: `${url}/criar-conta`, forgot_password: `${url}/esqueci-a-senha`, account: `${url}/conta`, support: `${url}/suporte` },
     };
   }
 
@@ -156,12 +156,22 @@ export class AccountService {
   }
 
   /** Pergunta à loja de proxies do servidor, em nome de quem está dentro. */
-  async shop(route, body) {
+  shop(route, body) {
+    return this.#asUser((token) => this.#client.shop(route, body, token));
+  }
+
+  /** Pedido de ajuda. Vale também com o plano vencido: é quando mais se precisa. */
+  async support({ message } = {}) {
+    if (typeof message !== 'string' || message.trim().length < 5) throw new ValidationError('Escreva o que está acontecendo.');
+    await this.#asUser((token) => this.#client.support(message.trim(), token));
+  }
+
+  async #asUser(ask) {
     this.assertSignedIn();
     const session = this.#session;
     let answer;
     try {
-      answer = await this.#client.shop(route, body, session.token);
+      answer = await ask(session.token);
     } catch (error) {
       if (error.code === 'SESSAO_ENCERRADA') this.renew().catch((reason) => logger.error('Falha ao confirmar a conta', reason)); // é ele que põe para fora
       throw error;

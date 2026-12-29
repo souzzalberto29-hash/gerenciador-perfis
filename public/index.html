@@ -7,6 +7,7 @@
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
   <script type="module" src="account.js"></script>
+  <script type="module" src="support.js"></script>
 </head>
 <body>
   <aside>
@@ -16,6 +17,7 @@
       <button type="button" data-view="profiles" aria-pressed="true" title="Perfis"><svg class="icon" aria-hidden="true"><use href="icons.svg#window"/></svg><span>Perfis</span></button>
       <button type="button" data-view="proxies" aria-pressed="false" title="Proxies"><svg class="icon" aria-hidden="true"><use href="icons.svg#globe"/></svg><span>Proxies</span></button>
       <button type="button" data-view="backup" aria-pressed="false" title="Backup"><svg class="icon" aria-hidden="true"><use href="icons.svg#backup"/></svg><span>Backup</span></button>
+      <button id="support-open" type="button" title="Suporte" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#support"/></svg><span>Suporte</span></button>
     </nav>
     <dl class="usage">
       <div><dt>Perfis</dt><dd id="total">-</dd></div>
@@ -282,6 +284,7 @@
       </label>
       <p class="muted">O pagamento é por Pix e vale por 30 dias. Não há cobrança automática: avisamos 3 dias antes de vencer. Sem renovar, o IP se perde.</p>
       <p id="buy-error" class="error" role="alert" hidden></p>
+      <button id="buy-help" type="button" class="link" hidden>Falar com o suporte</button>
       <div class="actions">
         <button type="button" data-close>Cancelar</button>
         <button type="submit" class="primary">Gerar Pix</button>
@@ -299,6 +302,21 @@
     </div>
     <p id="pix-status" role="status"></p>
     <div class="actions"><button id="pix-close" type="button">Fechar janela</button></div>
+  </dialog>
+
+  <dialog id="support" aria-labelledby="support-title">
+    <form id="support-form" autocomplete="off">
+      <h2 id="support-title">Suporte</h2>
+      <label>O que está acontecendo? <textarea name="message" rows="6" minlength="5" maxlength="2000" required></textarea></label>
+      <p class="muted">A resposta chega no e-mail <span id="support-email"></span>. Não escreva senhas aqui.</p>
+      <p id="support-error" class="error" role="alert" hidden></p>
+      <p id="support-sent" class="good" role="status" hidden>Mensagem enviada. Vamos responder no seu e-mail.</p>
+      <div class="actions">
+        <a id="support-whatsapp" target="_blank" rel="noreferrer">Chamar no WhatsApp</a>
+        <button type="button" data-close>Fechar janela</button>
+        <button type="submit" class="primary">Enviar</button>
+      </div>
+    </form>
   </dialog>
 
   <dialog id="importer" aria-labelledby="import-title">

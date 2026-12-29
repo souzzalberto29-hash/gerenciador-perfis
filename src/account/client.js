@@ -39,6 +39,7 @@ export function createAccountClient({ url, version }) {
       { email, senha: password, instalacao: installation, computador: computer, versao: version }),
     renew: (token) => post('renovar', { versao: version }, token),
     logout: (token) => post('sair', {}, token),
+    support: (message, token) => post('suporte', { mensagem: message, versao: version }, token),
     /** Rotas de proxies. Gerar um Pix fala com três serviços e pode demorar. */
     shop: (route, body, token) => post(route, body, token, /(comprar|renovar)$/.test(route) ? PIX_TIMEOUT_MS : TIMEOUT_MS),
   };

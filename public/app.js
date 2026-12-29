@@ -510,7 +510,7 @@ function showView(next) {
   if (next === view) return;
   view = next;
   for (const section of document.querySelectorAll('[data-screen]')) section.hidden = section.dataset.screen !== view;
-  for (const item of document.querySelectorAll('nav button')) item.setAttribute('aria-pressed', String(item.dataset.view === view));
+  for (const item of document.querySelectorAll('nav [data-view]')) item.setAttribute('aria-pressed', String(item.dataset.view === view));
   if (view === 'proxies') refreshProxies().catch((error) => showError($('proxy-message'), error));
   if (view === 'backup') refreshBackup();
 }

@@ -307,6 +307,19 @@ test('plano vencido: vê a lista, não abre, e volta ao renovar', async (t) => {
   assert.equal((await api('POST', `/profiles/${profile.id}/open`)).status, 200);
 });
 
+test('suporte: só para quem entrou, e vale com o plano vencido', async (t) => {
+  const { start, api, fake } = await setup(t);
+  await start();
+  assert.deepEqual((await api('POST', '/account/support', { message: 'não abre o perfil' })).status, 401);
+  fake.paidUntil = new Date(Date.now() - HOUR_MS).toISOString();
+  await api('POST', '/account/login', ANA);
+  for (const message of [undefined, '   ', 'oi', {}]) assert.equal((await api('POST', '/account/support', { message })).status, 400);
+  assert.deepEqual((await api('POST', '/account/support', { message: '  não abre o perfil ' })).body, { sent: true });
+  assert.deepEqual(fake.support, [[ANA.email, 'não abre o perfil']]);
+  fake.down = true;
+  assert.equal((await api('POST', '/account/support', { message: 'não abre o perfil' })).body.error.code, 'ACCOUNT_OFFLINE');
+});
+
 test('autorização alterada é recusada', async (t) => {
   const { start, stop, api, fake, dir } = await setup(t);
   await start();

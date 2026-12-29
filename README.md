@@ -266,6 +266,11 @@ npm run smoke     # testa o aplicativo montado
 npm run release   # publica
 ```
 
+## Suporte
+
+O botão Suporte manda a mensagem ao servidor de contas, que avisa o dono por e-mail e WhatsApp. A resposta vai para o e-mail da
+conta. O link do WhatsApp abre a página `/suporte` do site: trocar o número não exige versão nova. Funciona com o plano vencido.
+
 ## Bom saber
 
 - **No Chromium do programa, os sites conseguem perceber a automação** (`navigator.webdriver`). No Clearcote, não.

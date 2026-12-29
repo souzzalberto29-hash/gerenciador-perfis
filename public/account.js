@@ -14,6 +14,9 @@ async function refresh() {
   $('account-email').textContent = account.email;
   $('account-limit').textContent = `Até ${account.max_profiles} perfis`;
   $('account-link').href = account.links.account;
+  $('support-open').hidden = false;
+  $('support-email').textContent = account.email;
+  $('support-whatsapp').href = account.links.support;
   $('account-warning').textContent = account.message ?? '';
   $('account-warning').hidden = !account.message;
   return true;
