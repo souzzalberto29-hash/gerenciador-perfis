@@ -168,7 +168,10 @@ function cleanLeftovers(db) {
   db.exec('DELETE FROM secrets_cleanup'); // só agora: se cair antes, a próxima abertura repete
 }
 
-/** Ao abrir o banco: protege o que veio de versões antigas e avisa se algo não puder ser lido. Nunca impede de abrir. */
+/**
+ * Ao abrir o banco: protege o que veio de versões antigas e avisa se algo não puder ser lido. Nunca impede de abrir.
+ * @returns {boolean} true se tudo está criptografado, legível e sem sobras em texto puro no arquivo
+ */
 export function prepareSecrets(db) {
   try {
     protectPending(db);
@@ -177,6 +180,7 @@ export function prepareSecrets(db) {
     if (error instanceof KeyUnavailableError) logger.warn('Senhas de proxy ainda sem proteção: o Windows não conseguiu criar a chave. Nova tentativa na próxima abertura');
     else logger.error('Falha ao proteger as senhas de proxy. Nova tentativa na próxima abertura', error);
   }
-  const { readable, total, unreadable } = checkSecrets(db);
+  const { readable, total, unreadable, unprotected } = checkSecrets(db);
   if (!readable) logger.warn('Há senhas ou links de proxy que não podem ser lidos aqui. Os perfis deles não abrem até a senha ser digitada de novo', { total, unreadable });
+  return readable && unprotected === 0 && !db.prepare('SELECT 1 FROM secrets_cleanup').get();
 }

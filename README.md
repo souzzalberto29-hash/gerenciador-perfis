@@ -185,9 +185,12 @@ e mantém os 7 últimos. Só o que mudou ocupa espaço novo (em disco NTFS).
 ## Atualização do banco
 
 Quando uma versão nova muda o banco, ela antes grava uma cópia ao lado dele: `profiles.db.v0-<data>.bak`.
-Cópias de versões do banco anteriores à 9 têm as senhas em texto puro, inclusive a feita logo antes de o programa
-passar a criptografar. Confira se os proxies funcionam e apague pelo botão na tela Proxies.
 Uma versão antiga do programa não abre um banco já atualizado: para voltar, use a cópia.
+
+Cópias de versões do banco anteriores à 9 têm as senhas em texto puro. O programa as apaga sozinho ao abrir, depois de
+confirmar que o banco atual está inteiro e com todas as senhas criptografadas e legíveis, e anota no log o nome de cada uma.
+Por isso, não dá para voltar a uma versão anterior à criptografia. Se alguma senha não puder ser lida, ou se o banco atual
+estiver vazio, elas ficam, e o botão na tela Proxies continua servindo para apagar. As cópias da versão 9 em diante nunca são apagadas.
 
 ## Conferir o fingerprint
 

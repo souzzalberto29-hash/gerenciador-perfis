@@ -46,7 +46,14 @@ function createOldDatabase(t, proxies = OLD_PROXIES) {
 
 test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t) => {
   const old = createOldDatabase(t);
+  // A cópia some logo depois da migração; presa por outro programa, dá para conferir o que ela tem.
+  const { rmSync } = fs;
+  const locked = t.mock.method(fs, 'rmSync', (file, ...rest) => {
+    if (file.endsWith('.bak')) throw Object.assign(new Error('em uso'), { code: 'EBUSY' });
+    return rmSync(file, ...rest);
+  });
   const db = openDatabase(old.dbPath);
+  locked.mock.restore();
   assert.equal(db.pragma('user_version', { simple: true }), MIGRATIONS.length);
 
   const store = new ProxyStore(db);
@@ -77,9 +84,9 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
   assert.equal(copy.pragma('integrity_check', { simple: true }), 'ok');
   copy.close();
 
-  // Abrir de novo não migra nem copia outra vez.
+  // Abrir de novo não migra nem copia outra vez, e apaga a cópia, que tem senhas em texto puro.
   openDatabase(old.dbPath).close();
-  assert.equal(old.backups().length, 1);
+  assert.deepEqual(old.backups(), []);
 
   // E o programa inteiro funciona com ele.
   const { api } = await startTestBackend(t, { dbPath: old.dbPath, profilesPath: path.join(old.dir, 'profiles') });

@@ -40,7 +40,8 @@ function setup(t) {
   /** Arquivos do banco (sem as cópias .bak) que contêm algum segredo em texto puro. */
   const leaks = () => fs.readdirSync(dir).filter((name) => !name.endsWith('.bak') && fs.statSync(path.join(dir, name)).isFile())
     .filter((name) => SECRETS.some((secret) => fs.readFileSync(path.join(dir, name)).includes(secret)));
-  return { dir, dbPath, keyPath, open, leaks, log: () => fs.readFileSync(path.join(dir, 'app.log'), 'utf8') };
+  const copies = () => fs.readdirSync(dir).filter((name) => name.endsWith('.bak')).sort();
+  return { dir, dbPath, keyPath, open, leaks, copies, log: () => fs.readFileSync(path.join(dir, 'app.log'), 'utf8') };
 }
 
 /**
@@ -136,10 +137,74 @@ test('banco versão 8: protege tudo uma vez só e não deixa sobras em nenhum ar
   assert.deepEqual(again.db.prepare('SELECT password FROM proxies').all(), stored); // não criptografa de novo
   assert.deepEqual(again.texts(), VERSION_8_TEXTS);
   again.close();
-  // A cópia feita antes da própria 009 tem as senhas: é ela que a tela oferece apagar.
-  const copies = listOldCopies(env.dbPath);
-  assert.deepEqual(copies.map(({ name }) => /\.v8-/.test(name)), [true]);
-  assert.ok(fs.readFileSync(path.join(env.dir, copies[0].name)).includes(PASSWORD));
+  // A cópia feita antes da própria 009 tinha as senhas: some sozinha, e o log diz qual foi.
+  assert.deepEqual(env.copies(), []);
+  assert.equal(env.log().match(/Cópia antiga do banco apagada.*profiles\.db\.v8-/g).length, 1);
+});
+
+test('cópias antigas: some só o que tem senha em texto puro, e só com tudo confirmado', async (t) => {
+  const old = ['profiles.db.v0-2026.bak', 'profiles.db.v8-2026.bak'];
+  const legit = ['outro.db.v1-x.bak', 'profiles.db.bak', 'profiles.db.v10-2026.bak', 'profiles.db.v9-2026.bak'];
+  const start = (sub) => {
+    const env = setup(sub);
+    for (const name of [...old, ...legit]) fs.writeFileSync(path.join(env.dir, name), 'x');
+    return env;
+  };
+  const withProxy = (env) => {
+    const opened = env.open();
+    opened.store.create({ proxy: `1.2.3.4:80:maria:${PASSWORD}` });
+    return opened;
+  };
+
+  await t.test('banco vazio mantém; com dados e tudo certo, apaga', (sub) => {
+    const env = start(sub);
+    withProxy(env).close(); // abriu vazio: a cópia podia ser tudo o que restou
+    assert.deepEqual(env.copies(), [...old, ...legit].sort());
+    assert.match(env.log(), /foram mantidas.*vazio/);
+    env.open().close();
+    assert.deepEqual(env.copies(), legit);
+    for (const name of old) assert.ok(env.log().includes(name));
+    assert.ok(!env.log().includes(PASSWORD));
+  });
+
+  await t.test('senha ilegível mantém', (sub) => {
+    const env = start(sub);
+    withProxy(env).close();
+    fs.renameSync(env.keyPath, `${env.keyPath}.guardada`);
+    env.open().close();
+    assert.deepEqual(env.copies(), [...old, ...legit].sort());
+    fs.renameSync(`${env.keyPath}.guardada`, env.keyPath);
+    env.open().close();
+    assert.deepEqual(env.copies(), legit);
+  });
+
+  await t.test('banco com defeito mantém', (sub) => {
+    const env = start(sub);
+    withProxy(env).close();
+    const { pragma } = Database.prototype;
+    const mock = sub.mock.method(Database.prototype, 'pragma', function run(sql, ...rest) {
+      return sql === 'integrity_check' ? 'defeito' : pragma.call(this, sql, ...rest);
+    });
+    env.open().close();
+    mock.mock.restore();
+    assert.deepEqual(env.copies(), [...old, ...legit].sort());
+  });
+
+  await t.test('arquivo que não apaga não impede de abrir nem segura os outros', (sub) => {
+    const env = start(sub);
+    withProxy(env).close();
+    const { rmSync } = fs;
+    const mock = sub.mock.method(fs, 'rmSync', (file, ...rest) => {
+      if (String(file).endsWith(old[0])) throw Object.assign(new Error('em uso'), { code: 'EBUSY' });
+      return rmSync(file, ...rest);
+    });
+    env.open().close();
+    mock.mock.restore();
+    assert.deepEqual(env.copies(), [old[0], ...legit].sort());
+    assert.match(env.log(), /Não foi possível apagar.*EBUSY/);
+    env.open().close();
+    assert.deepEqual(env.copies(), legit);
+  });
 });
 
 test('banco 1.0.0: passa pela 002 e pela 009', (t) => {
@@ -168,11 +233,12 @@ test('queda antes da limpeza: a próxima abertura termina', (t) => {
   });
   env.open().close();
   exec.mock.restore();
+  assert.equal(env.copies().length, 1); // sem terminar a limpeza, a cópia fica
   const { db, texts, close } = env.open();
   assert.equal(db.prepare('SELECT COUNT(*) FROM secrets_cleanup').pluck().get(), 0);
   assert.deepEqual(texts(), VERSION_8_TEXTS);
   close();
-  assert.deepEqual(env.leaks(), []);
+  assert.deepEqual([env.leaks(), env.copies()], [[], []]);
 });
 
 for (const [name, damage] of Object.entries({
@@ -251,12 +317,13 @@ test('Windows sem responder: nada muda, a migração espera, e senha nova não �
   assert.equal(offline.store.list().length, 4);
   offline.close();
   assert.match(env.log(), /ainda sem proteção/);
+  assert.equal(env.copies().length, 1);
 
   process.env.SystemRoot = root;
   const online = env.open();
   assert.deepEqual([online.texts(), checkSecrets(online.db).unprotected], [VERSION_8_TEXTS, 0]);
   online.close();
-  assert.deepEqual(env.leaks(), []);
+  assert.deepEqual([env.leaks(), env.copies()], [[], []]);
   const key = fs.readFileSync(env.keyPath, 'utf8');
 
   // Com a chave já criada, a falha é passageira: não pede a senha de novo nem troca a chave.
@@ -288,7 +355,7 @@ test('programas abrindo juntos: uma chave só, e todos leem tudo', async (t) => 
   }
   assert.equal(checkSecrets(db).readable, true);
   assert.deepEqual(fs.readdirSync(env.dir).filter((name) => name.startsWith('proxies.key')), ['proxies.key']);
-  assert.equal(listOldCopies(env.dbPath).length, 1);
+  assert.deepEqual(env.copies(), []);
   close();
   assert.deepEqual(env.leaks(), []);
 });
@@ -296,10 +363,11 @@ test('programas abrindo juntos: uma chave só, e todos leem tudo', async (t) => 
 test('API: nenhuma resposta traz a senha, e as cópias antigas só somem quando pedido pelo nome', async (t) => {
   const env = setup(t);
   createVersion8(env);
-  for (const name of ['profiles.db.v0-2026.bak', 'profiles.db.v9-2026.bak', 'profiles.db.v10-2026.bak', 'profiles.db.bak', 'outro.db.v1-x.bak']) {
+  const { api } = await startTestBackend(t, { dbPath: env.dbPath, profilesPath: path.join(env.dir, 'profiles'), logPath: path.join(env.dir, 'app.log') });
+  // Com o programa já aberto: na abertura, as duas primeiras seriam apagadas sozinhas.
+  for (const name of ['profiles.db.v0-2026.bak', 'profiles.db.v8-2026.bak', 'profiles.db.v9-2026.bak', 'profiles.db.v10-2026.bak', 'profiles.db.bak', 'outro.db.v1-x.bak']) {
     fs.writeFileSync(path.join(env.dir, name), 'x');
   }
-  const { api } = await startTestBackend(t, { dbPath: env.dbPath, profilesPath: path.join(env.dir, 'profiles'), logPath: path.join(env.dir, 'app.log') });
   const seen = [];
   const call = async (...args) => { const res = await api(...args); seen.push(res.body); return res; };
   const { body: profile } = await call('POST', '/profiles', { name: 'A', proxy_id: 'a' });
@@ -314,8 +382,7 @@ test('API: nenhuma resposta traz a senha, e as cópias antigas só somem quando 
   const { body: status } = await call('GET', '/secrets');
   assert.equal(status.unprotected, 0);
   const names = status.old_copies.map((copy) => copy.name);
-  assert.equal(names.length, 2); // a v0 e a que a 009 acabou de fazer (v8)
-  assert.ok(names.includes('profiles.db.v0-2026.bak'));
+  assert.deepEqual(names.sort(), ['profiles.db.v0-2026.bak', 'profiles.db.v8-2026.bak']);
   for (const bad of [undefined, {}, { names: [] }, { names: 'x' }, { names: [5] }]) {
     assert.equal((await api('POST', '/secrets/delete-old-copies', bad)).status, 400);
   }
@@ -334,6 +401,7 @@ test('tela: avisa senha ilegível, aceita a nova e apaga as cópias antigas', as
   createVersion8(env);
   env.open().close();
   fs.renameSync(env.keyPath, `${env.keyPath}.guardada`);
+  fs.writeFileSync(path.join(env.dir, 'profiles.db.v8-2026.bak'), 'x'); // com senha ilegível, não some sozinha
   const { url, proxyStore } = await startTestBackend(t, { dbPath: env.dbPath, profilesPath: path.join(env.dir, 'profiles') });
   const browser = await chromium.launch();
   t.after(() => browser.close());
