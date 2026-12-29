@@ -6,7 +6,7 @@ Perfis de navegador isolados (cookies, logins e cache separados), com proxy por 
 
 Baixe o instalador em https://github.com/souzzalberto29-hash/gerenciador-perfis-instaladores/releases/latest
 
-Os perfis ficam em `%APPDATA%\Gerenciador de Perfis\dados` (o nome antigo do programa, para quem já usava não perder nada). Atualizar ou desinstalar não apaga essa pasta.
+Os perfis ficam em `%APPDATA%\gerenciador-perfis\dados` (a mesma pasta desde a versão 1.0.0, para quem já usava não perder nada). Atualizar ou desinstalar não apaga essa pasta.
 
 ## Rodar pelo código (Node.js 22 ou mais novo)
 

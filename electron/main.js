@@ -5,10 +5,11 @@ import { logger } from '../src/utils/logger.js';
 import { startUpdater } from './updater.js';
 
 /**
- * O programa já se chamou assim, e o Windows escolhe a pasta de dados pelo nome dele. Mudar esta linha
+ * Onde a versão 1.0.0 guarda os dados: o Electron usou o "name" do package.json, e não o nome da tela.
+ * Conferido instalando a 1.0.0 num Windows limpo. Mudar esta linha
  * faria os perfis de todo mundo sumirem da tela.
  */
-const DATA_FOLDER = 'Gerenciador de Perfis';
+const DATA_FOLDER = 'gerenciador-perfis';
 if (app.isPackaged && !app.commandLine.hasSwitch('user-data-dir')) {
   app.setPath('userData', path.join(app.getPath('appData'), DATA_FOLDER));
 }
