@@ -45,14 +45,16 @@ const ENGINES = ['playwright', 'fingerprint-chromium', 'chromium-manual'];
 
 /**
  * Navegador dos perfis novos e, para desenvolvimento, o caminho de um já baixado.
+ * Sem BROWSER_ENGINE, `name` não vem: a tela sugere o recomendado e a API usa o padrão.
  * Falha já ao ligar, e não só quando alguém abrir um perfil.
  */
 function readEngine(env) {
-  const name = env.BROWSER_ENGINE || 'playwright';
-  if (!ENGINES.includes(name)) {
+  const name = env.BROWSER_ENGINE || undefined;
+  if (name && !ENGINES.includes(name)) {
     throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" (esperado: ${ENGINES.join(', ')})`);
   }
   if (!env.BROWSER_ENGINE_PATH) {
+    if (!name) return {};
     if (name === 'playwright') return { name };
     throw new Error(`Configuração inválida: BROWSER_ENGINE="${name}" precisa de BROWSER_ENGINE_PATH`);
   }

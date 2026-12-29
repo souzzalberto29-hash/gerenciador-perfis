@@ -8,7 +8,8 @@ import { assertNotNewer, readEngineVersion } from '../src/engine/version.js';
 import { startTestBackend } from './helpers.js';
 
 test('BROWSER_ENGINE: padrão, motor manual e erros claros', () => {
-  assert.deepEqual(loadConfig({}).browserEngine, { name: 'playwright' });
+  assert.deepEqual(loadConfig({}).browserEngine, {}); // ninguém escolheu: a tela pode recomendar
+  assert.deepEqual(loadConfig({ BROWSER_ENGINE: 'playwright' }).browserEngine, { name: 'playwright' });
   const env = { BROWSER_ENGINE: 'fingerprint-chromium', BROWSER_ENGINE_PATH: process.execPath, BROWSER_ENGINE_VERSION: '1.2.3.4' };
   assert.deepEqual(loadConfig(env).browserEngine, { name: 'fingerprint-chromium', executablePath: process.execPath, version: '1.2.3.4' });
   assert.throws(() => loadConfig({ BROWSER_ENGINE: 'outro' }), /BROWSER_ENGINE="outro"/);

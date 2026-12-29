@@ -1,35 +1,35 @@
-import { $, api, showError } from './ui.js';
+import { create, downloadPanel, FINGERPRINT } from './engineDownload.js';
+import { $, api } from './ui.js';
 
 const STANDARD = 'playwright';
-const FINGERPRINT = 'fingerprint-chromium';
-const POLL_MS = 1000;
-const STEP = { downloading: 'Baixando', verifying: 'Conferindo o arquivo...', extracting: 'Instalando...' };
+/** O que se ganha e o que se perde com cada um. */
+const TRADE = {
+  [STANDARD]: 'Os sites conseguem perceber que é automatizado.',
+  [FINGERPRINT]: 'Os sites não veem que é automatizado. Em troca, recebe correções de segurança com atraso e não toca Netflix nem Spotify.',
+};
 
 const major = (version) => Number(version?.split('.')[0]);
-const megabytes = (bytes) => Math.round(bytes / 1024 / 1024);
 
-function create(tag, properties) {
-  return Object.assign(document.createElement(tag), properties);
-}
+/** Nome curto para a lista de perfis. */
+export const engineName = (engine) => (engine === FINGERPRINT ? 'Fingerprint Chromium' : 'Navegador padrão');
 
 const label = create('label', { textContent: 'Navegador ' });
 const select = create('select', { name: 'engine' });
+const trade = create('small', { id: 'engine-trade' });
 const note = create('small', { id: 'engine-note' });
-const step = create('small', { id: 'engine-step', hidden: true });
-const progress = create('progress', { max: 1, value: 0, hidden: true });
-const download = create('button', { type: 'button', textContent: 'Baixar navegador', hidden: true });
-const failure = create('p', { className: 'error', hidden: true });
-step.setAttribute('role', 'status');
-failure.setAttribute('role', 'alert');
-progress.setAttribute('aria-label', 'Andamento do download');
-select.setAttribute('aria-describedby', note.id);
+const outdated = create('small', { id: 'engine-outdated', className: 'bad' });
+const panel = downloadPanel({
+  buttonText: 'Baixar navegador',
+  missingText: 'Falta baixar este navegador. É só uma vez, e serve para todos os perfis. Você pode salvar o perfil antes de terminar.',
+  isOpen: () => $('editor').open,
+  onChange: (next) => { engine = next; render(); },
+});
+select.setAttribute('aria-describedby', `${trade.id} ${note.id} ${outdated.id}`);
 label.append(select);
-Object.assign($('engine-field').style, { display: 'grid', gap: '6px', justifyItems: 'stretch' });
-$('engine-field').append(label, note, step, progress, download, failure);
+$('engine-field').append(label, trade, note, outdated, panel.root);
 
 let profile;
 let engine;
-let timer;
 
 /** O navegador só abre uma pasta usada por versão igual ou mais antiga que a dele. */
 function noteText() {
@@ -46,64 +46,39 @@ function noteText() {
     return `Atenção: este perfil já foi usado no navegador padrão (${last || 161}) e não abre no ${version}, que é mais antigo. `
       + 'Os logins continuam guardados no padrão. Para usar este navegador, crie um perfil novo.';
   }
-  return `Um perfil já usado no navegador padrão não abre neste, que é mais antigo (${version}).`;
+  return '';
 }
 
 function render() {
+  const fingerprint = select.value === FINGERPRINT;
+  trade.textContent = TRADE[select.value];
   note.textContent = noteText();
   note.hidden = !note.textContent;
   note.className = note.textContent.startsWith('Atenção') ? 'bad' : '';
-  const wanted = select.value === FINGERPRINT && !engine.installed;
-  const running = engine.state !== 'idle';
-  download.hidden = !wanted || running;
-  download.textContent = `Baixar navegador (${megabytes(engine.total_bytes)} MB)`;
-  step.hidden = !wanted;
-  step.textContent = !running ? 'Falta baixar este navegador. É só uma vez, e serve para todos os perfis.'
-    : STEP[engine.state] + (engine.state === 'downloading'
-      ? ` ${megabytes(engine.received_bytes)} de ${megabytes(engine.total_bytes)} MB` : '');
-  progress.hidden = !wanted || !running;
-  progress.value = engine.received_bytes / engine.total_bytes;
-  showError(failure, wanted && !running && engine.error ? new Error(engine.error) : null);
-}
-
-/** Acompanha o download enquanto a janela do perfil está aberta. Fechar não interrompe. */
-function follow() {
-  clearTimeout(timer);
-  if (engine.state === 'idle') return;
-  timer = setTimeout(async () => {
-    if (!$('editor').open) return;
-    engine = await api('GET', '/engine').catch(() => engine);
-    render();
-    follow();
-  }, POLL_MS);
+  outdated.hidden = !fingerprint || !engine.outdated;
+  outdated.textContent = `Atenção: este navegador está muito atrasado (${major(engine.version)}; o padrão já está no ${major(engine.program_version)}). `
+    + 'Faltam correções de segurança. Veja se há uma versão nova deste programa.';
+  panel.root.hidden = !fingerprint || engine.installed;
 }
 
 select.addEventListener('change', render);
-download.addEventListener('click', async () => {
-  download.disabled = true;
-  try {
-    engine = await api('POST', '/engine/download');
-    render();
-    follow();
-  } catch (error) {
-    showError(failure, error);
-  } finally {
-    download.disabled = false;
-  }
-});
 
 /** Prepara o campo para um perfil, ou para um novo se vier vazio. */
 export async function fillEngine(current) {
   engine = await api('GET', '/engine');
   profile = current;
-  select.replaceChildren(
-    new Option('Padrão', STANDARD),
-    new Option(`Fingerprint Chromium ${major(engine.version)}`, FINGERPRINT),
-  );
-  select.value = profile?.engine ?? engine.default_engine;
+  // A recomendação é só para perfil novo: trocar um que já foi usado pode impedir que ele abra.
+  const recommended = profile ? null : engine.recommended_engine;
+  const options = [new Option('Padrão', STANDARD)];
+  if (engine.available || profile?.engine === FINGERPRINT) {
+    const name = `Fingerprint Chromium ${major(engine.version)}`;
+    options.push(new Option(recommended === FINGERPRINT ? `${name} (recomendado)` : name, FINGERPRINT));
+  }
+  select.replaceChildren(...options);
+  select.value = profile?.engine ?? recommended ?? engine.default_engine;
   select.disabled = Boolean(profile) && profile.status !== 'closed';
   render();
-  follow();
+  panel.show(engine);
 }
 
 /** Só entra no pedido se mudou: salvar outro campo não mexe no navegador. */
