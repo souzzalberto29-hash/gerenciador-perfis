@@ -16,6 +16,7 @@ npm run setup   # baixa o Chromium
 npm start       # abra http://127.0.0.1:3777 no navegador
 npm run app     # abre como aplicativo, sem instalar
 npm run check   # confere se o fingerprint chega aos sites
+npm run check:external   # abre sites de fingerprint e grava um relatório
 npm test
 ```
 
@@ -65,7 +66,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
 | `POST /trash/:id/restore` | devolve o perfil, com logins, grupo e proxy |
 | `DELETE /trash/:id` | apaga de vez o perfil e a pasta dele |
-| `POST /profiles/:id/open` | abre o navegador |
+| `POST /profiles/:id/open` | abre o navegador (`force` e `identity` opcionais) |
 | `POST /profiles/:id/close` | fecha o navegador |
 | `POST /browsers/close-all` | fecha todos |
 | `GET /engine` | situação do navegador extra e andamento do download |
@@ -153,6 +154,15 @@ IP foi girado ou se o último sucesso tem mais de 24 horas. `POST /profiles/:id/
 | `COUNTRY_CHANGED` | o país mudou; envie `{ "force": true }` para abrir mesmo assim |
 | `IP_LOOKUP_FAILED` | o serviço de consulta falhou e não há teste anterior |
 
+No Clearcote, `identity` diz o que fazer se o PC não combina com a identidade guardada na primeira abertura:
+
+| `identity` | O que faz |
+|---|---|
+| ausente | abre adaptado a este PC só desta vez, e preserva a guardada |
+| `ask` | recusa com `IDENTITY_CHANGED` (é o que a tela usa) |
+| `keep` | usa a guardada mesmo assim, e não recusa mais neste PC |
+| `adapt` | troca a guardada por uma nova, deste PC |
+
 Países com vários idiomas usam o mais falado: Suíça `de-CH`, Bélgica `nl-BE`, Canadá `en-CA`. País fora da
 tabela (`src/core/region.js`) usa `en-US`.
 
@@ -204,6 +214,21 @@ npm run check -- <id> --hidden   # sem mostrar a janela
 
 `webdriver` aparece como limitação conhecida: os sites conseguem ver que há automação. Só confere o Chromium do programa.
 
+### Em sites de verdade
+
+```bash
+npm run check:external                  # identidade de teste, no Clearcote
+npm run check:external -- <id>          # identidade, fuso e proxy de um perfil seu
+npm run check:external -- --chrome      # o Chrome deste PC, para comparar
+npm run check:external -- --playwright  # o Chromium do programa
+npm run check:external -- --sites creepjs,fingerprint
+```
+
+Abre Sannysoft, BrowserLeaks, CreepJS, Fingerprint.com e Pixelscan, leva cerca de dois minutos e grava um relatório com
+fotos em `reports/` (fora do git). O relatório mostra o IP: não compartilhe. No Clearcote, os sites medem sem
+automação ligada: o programa só lê as páginas depois. Usa uma pasta temporária, então os logins do perfil não vão para esses sites.
+O Clearcote precisa estar baixado na pasta de dados, ou indicado em `BROWSER_ENGINE_PATH`.
+
 Cada perfil traz `status`: `closed`, `opening`, `open` ou `closing`.
 Erros vêm como `{ "error": { "code", "message" } }`.
 
@@ -228,11 +253,12 @@ npm run release   # publica
 
 - **No Chromium do programa, os sites conseguem perceber a automação** (`navigator.webdriver`). No Clearcote, não.
 - **Perfis do mesmo PC mostram o mesmo canvas, áudio e fontes**, os verdadeiros. No Chromium do programa, também a mesma tela, processador, memória e placa. No Clearcote essas quatro variam, mas as combinações são limitadas e dois perfis podem repetir. O que mais os separa é o proxy, os cookies, o fuso e o idioma.
-- **A identidade respeita o PC** (marca da placa, escala da tela, notebook ou não). Levar o perfil para outro PC, ou ligar um monitor maior, pode mudá-la.
+- **A identidade é guardada na primeira abertura** e vai junto na exportação e no backup. Se o PC ou o monitor não combinar com ela, a tela pergunta se é para manter ou adaptar.
+- **Perfis do mesmo PC ainda podem ser ligados entre si.** O Fingerprint.com deu o mesmo identificador a dois perfis no mesmo IP. Detalhes em `src/engine/README.md`.
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
 - **A senha e o link de rotação dos proxies ficam criptografados** no banco. A chave fica em `proxies.key`, na pasta de dados, e só abre no mesmo usuário do mesmo Windows. Isso não protege de um programa malicioso rodando no seu usuário. Cookies e logins não entram nessa proteção.
 - **Em outro PC, em outro usuário ou depois de reinstalar o Windows**, o programa abre com os perfis, mas pede de novo a senha de cada proxy. Até lá, os perfis desses proxies não abrem.
 - **A API nunca devolve a senha do proxy.**
 - **A exportação leva a senha do proxy em texto puro, mas não leva cookies nem logins.** Guarde bem o arquivo. O perfil importado começa deslogado.
 - **A API só aceita esta máquina** e recusa chamadas vindas de sites. Para uma interface web, libere a origem em `ALLOWED_ORIGINS`.
-- **O instalador não tem assinatura digital.** O Windows pode mostrar "O Windows protegeu o computador": clique em "Mais informações" e "Executar assim mesmo".
+- **O instalador não tem assinatura digital** (plano em `docs/assinatura-digital.md`). O Windows pode mostrar "O Windows protegeu o computador": clique em "Mais informações" e "Executar assim mesmo".

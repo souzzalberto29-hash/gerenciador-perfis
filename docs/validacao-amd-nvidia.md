@@ -92,6 +92,7 @@ Faça tudo no Chrome real e no perfil, no mesmo PC. O Chrome é a referência. A
 - [ ] Criar 3 perfis novos, sem proxy, no Clearcote.
 - [ ] Se for possível rodar o código, guardar também:
       `LAB_OUT=resultado MOTOR_PATH=<chrome.exe do Clearcote> node src/engine/lab/run.js chrome produto:a produto:b`
+      e os relatórios de `npm run check:external -- --chrome` e `npm run check:external`.
 
 ### Em qualquer PC
 

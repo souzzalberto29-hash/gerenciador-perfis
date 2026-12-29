@@ -33,8 +33,21 @@ O que um site consegue medir de verdade é lido do PC (`pc.js`) e respeitado:
 - **Tamanho da tela:** a declarada nunca é menor que a real, senão uma janela maximizada passaria dela.
 - **Notebook ou computador de mesa:** o site pode ver se há bateria.
 
-Por isso a identidade pode mudar ao levar o perfil para outro PC ou ligar um monitor maior. Se o PC não puder ser lido, o
-perfil não abre (`PC_UNREADABLE`).
+Se o PC não puder ser lido, o perfil não abre (`PC_UNREADABLE`).
+
+### Guardada na primeira abertura
+
+A identidade fica na coluna `hardware_identity` (`hardwareIdentity.js`) assim que o perfil abre pela primeira vez, e é ela que
+vale depois. Desligar um monitor ou mexer na barra de tarefas não muda nada. Perfis de antes desta versão guardam, na próxima
+abertura, a que já mostram naquele PC.
+
+Se ela não combina mais com o PC (outra marca de placa, outra escala, tela maior que a declarada, notebook ou mesa), a tela pergunta:
+
+- **Manter a original:** o perfil continua o mesmo computador, mas há contradições que um site consegue provar. Um perfil
+  "Intel" desenhado por uma NVIDIA mostrou subgrupos 32/32 e 4095 vetores, valores de NVIDIA.
+- **Adaptar:** tudo combina, mas os sites veem outro computador. A original é substituída.
+
+Um modelo diferente da mesma marca não gera pergunta: a identidade continua servindo.
 
 ## O que foi preciso contornar
 
@@ -44,8 +57,40 @@ perfil não abre (`PC_UNREADABLE`).
 - **Ruído:** `--disable-canvas-noise` sozinho ainda altera a imagem do WebGL. Vai junto com `--disable-fingerprint-noise`.
   O custo: canvas, áudio e fontes ficam **iguais entre os perfis da mesma máquina**.
 
-Não testado: PCs com placa AMD (os nomes das placas e `rdna-2` seguem o formato do Chrome, mas não foram conferidos num
-deles) ou só NVIDIA, sites de verificação externos, contas reais, extensões pela Chrome Web Store e uso prolongado.
+Não testado: PCs com placa AMD ou só NVIDIA (análise e checklist em `docs/validacao-amd-nvidia.md`), contas reais, extensões
+pela Chrome Web Store e uso prolongado.
+
+## Falhas conhecidas, medidas em 29/12/2026
+
+- **O Fingerprint.com liga perfis do mesmo PC.** Dois perfis Clearcote, com sementes e pastas diferentes, sem proxy e no mesmo
+  IP, receberam o **mesmo identificador de visitante**. O Chrome real recebeu outro. Falta medir com um proxy por perfil.
+- **O Fingerprint.com não o reconhece como Chrome:** diz "Chromium-Based Browser", sem versão. No Chrome real, diz "Chrome 159".
+  Mesmo assim, não acusou robô nem navegador adulterado.
+- **Faltam recursos do WebGPU** que o Chrome tem na mesma placa: `shader-f16`, `subgroups` e `subgroup-size-control`. É do motor,
+  não das nossas opções.
+- Sannysoft, BrowserLeaks, CreepJS e Pixelscan não mostraram diferença relevante para o Chrome real neste PC.
+
+## Canvas, áudio e fontes: por que não variam
+
+O ruído do Clearcote foi medido de novo, ligado, nas sementes 42 e 43. **Decisão: continua desligado.**
+
+| | Ligado | Desligado (hoje) | Chrome real |
+|---|---|---|---|
+| Canvas: pixels gravados que voltam diferentes | **39 e 42** | 0 | 0 |
+| WebGL: pixels de uma textura conhecida que voltam diferentes | **30** (semente 42) | 0 | 0 |
+| Áudio | **igual nas duas sementes** | o mesmo valor | não comparado aqui |
+| Fontes | iguais nas duas sementes | as mesmas | não comparado aqui |
+
+- **Ser determinístico não resolve.** O ruído do Clearcote já sai da semente e se repete a cada leitura. O site não precisa
+  comparar leituras: ele grava pixels que conhece, lê de volta e vê a diferença. Nenhum navegador comum altera esses pixels.
+- **O risco é maior que o ganho.** Um canvas igual ao de outros PCs com a mesma placa é comum. Um canvas adulterado, não.
+- **Áudio:** o ruído do motor nem mudou o resultado na nossa medição.
+- **Fontes:** mostrar uma que não existe se denuncia na largura do texto. Esconder as que vêm com outros programas (Office, por
+  exemplo) seria plausível, porque os PCs variam nisso, mas precisa ser feito dentro do motor.
+
+Para reabrir esta decisão, o motor teria de variar só o que é desenhado (suavização de texto e curvas), deixando intactos os
+pixels gravados com `putImageData` e as texturas, com o mesmo resultado em página, iframe e Worker. O teste: 0 alterados nas duas primeiras
+linhas da tabela e assinaturas diferentes entre sementes. Até lá, fazer isso por JavaScript está fora de questão: é ainda mais fácil de notar.
 
 ## Segurança e confiança
 
@@ -79,6 +124,8 @@ new BrowserLauncher({ engine });
   (`icacls <pasta> /grant *S-1-15-2-1:(OI)(CI)(RX) *S-1-15-2-2:(OI)(CI)(RX) /T`).
 
 ## Laboratório
+
+`npm run check:external` faz o mesmo em sites de verdade: veja o `README.md` da raiz.
 
 ```bash
 MOTOR_PATH=/caminho/chrome.exe node src/engine/lab/run.js atual chrome produto:perfil-a
