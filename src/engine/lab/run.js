@@ -3,11 +3,11 @@
  *
  *   node src/engine/lab/run.js atual chrome motor
  *
- * Alvos: atual, atual-ua, chromium, chrome, motor, motor-auto, produto
+ * Alvos: atual, chromium, chrome, motor, motor-auto, produto
  * CHROMIUM_PATH = Chromium comum, fora da pasta do Playwright (lá a sandbox não funciona).
  * MOTOR_PATH = chrome.exe do fingerprint-chromium; CHROME_PATH = Chrome instalado.
  * MOTOR_EXTRA = opções a mais para o motor, separadas por espaço.
- * "produto:perfil-a:canvas" desliga também o disfarce do canvas; aceita vários, com vírgula: canvas,clientrects.
+ * "produto:perfil-a:gpu,audio,font" troca a lista de disfarces desligados; assim o canvas e o clientrects voltam a ligar.
  * LAB_OUT = pasta para salvar os relatórios em JSON.
  */
 import fs from 'node:fs/promises';
@@ -24,7 +24,6 @@ import { startLab } from './server.js';
 
 const LANGUAGE = 'pt-BR';
 const TIMEZONE = 'America/New_York'; // diferente do fuso desta máquina, para provar que foi aplicado
-const OLD_UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
 export const motorArgs = (seed) => [
   `--fingerprint=${seed}`, '--fingerprint-platform=windows', '--fingerprint-brand=Chrome',
@@ -32,10 +31,10 @@ export const motorArgs = (seed) => [
   ...(process.env.MOTOR_EXTRA?.split(' ') ?? []),
 ];
 
-async function openCurrent(dir, url, changes = {}) {
+async function openCurrent(dir, url) {
   const launcher = new BrowserLauncher({ language: LANGUAGE });
   const profile = {
-    id: 'lab', name: 'lab', proxy: null, userDataDir: dir, fingerprint_config: buildFingerprint({ timezoneId: TIMEZONE, ...changes }),
+    id: 'lab', name: 'lab', proxy: null, userDataDir: dir, fingerprint_config: buildFingerprint({ timezoneId: TIMEZONE }),
   };
   await launcher.open(profile);
   await launcher.getContext('lab').pages()[0].goto(url);
@@ -53,7 +52,6 @@ const chromePath = () => process.env.CHROME_PATH
 
 const TARGETS = {
   atual: { open: (dir, url) => openCurrent(dir, url), timezone: TIMEZONE },
-  'atual-ua': { open: (dir, url) => openCurrent(dir, url, { userAgent: OLD_UA }), timezone: TIMEZONE },
   chromium: { open: (dir, url) => openProcess(process.env.CHROMIUM_PATH || chromium.executablePath(), dir, url, [`--lang=${LANGUAGE}`]) },
   chrome: { open: (dir, url) => openProcess(chromePath(), dir, url, [`--lang=${LANGUAGE}`]) },
   motor: { open: (dir, url, seed) => openProcess(need('MOTOR_PATH'), dir, url, motorArgs(seed)), timezone: TIMEZONE },
@@ -61,7 +59,7 @@ const TARGETS = {
   produto: {
     open: async (dir, url, id, disabled) => {
       const profileArgs = disabled
-        ? (profile, options) => fingerprintChromiumArgs(profile, { ...options, disableSpoofing: ['gpu', 'audio', 'font', ...disabled.split(',')] })
+        ? (profile, options) => fingerprintChromiumArgs(profile, { ...options, disableSpoofing: disabled.split(',') })
         : fingerprintChromiumArgs;
       const engine = new ManualEngine({
         name: 'fingerprint-chromium', executablePath: need('MOTOR_PATH'), version: process.env.MOTOR_VERSION, language: LANGUAGE, profileArgs,

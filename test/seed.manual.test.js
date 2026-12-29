@@ -1,10 +1,12 @@
 /**
- * A identidade segue a semente, provado no navegador de verdade. Abre janelas, uma por vez:
+ * A identidade segue a semente, provado no navegador de verdade. O programa desliga o
+ * disfarce do canvas; aqui ele fica ligado, porque é o que mostra a semente em uso.
+ * Abre janelas, uma por vez:
  *   HEADED=1 MOTOR_PATH=.../chrome.exe node --test test/seed.manual.test.js
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEngine } from '../src/engine/index.js';
+import { fingerprintChromiumArgs, ManualEngine } from '../src/engine/ManualEngine.js';
 import { startLab } from '../src/engine/lab/server.js';
 import { startTestBackend } from './helpers.js';
 
@@ -13,7 +15,10 @@ const skip = process.env.HEADED !== '1' || process.platform !== 'win32' || !exec
 
 test('canvas: igual ao reabrir e ao importar, diferente entre perfis e na cópia', { skip }, async (t) => {
   const { profileManager } = await startTestBackend(t);
-  const engine = createEngine({ name: 'fingerprint-chromium', executablePath, language: 'pt-BR' });
+  const engine = new ManualEngine({
+    name: 'fingerprint-chromium', executablePath, language: 'pt-BR',
+    profileArgs: (profile, options) => fingerprintChromiumArgs(profile, { ...options, disableSpoofing: ['gpu', 'audio', 'font'] }),
+  });
   const canvasOf = async (profile) => {
     const lab = await startLab();
     let session;

@@ -19,13 +19,14 @@ try {
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Teste');
   await page.getByRole('button', { name: 'Salvar' }).click();
-  await page.getByRole('button', { name: 'Abrir', exact: true }).click();
-  await page.getByText('1 de 10 abertos').waitFor();
+  const row = page.locator('#rows tr');
+  await row.getByRole('button', { name: 'Abrir', exact: true }).click();
+  await page.getByText('1 de 10', { exact: true }).waitFor();
 
   const browsersPath = await app.evaluate(() => process.env.PLAYWRIGHT_BROWSERS_PATH);
   assert.equal(path.resolve(browsersPath), path.join(path.dirname(path.resolve(executablePath)), 'resources', 'browsers'));
-  await page.getByRole('button', { name: 'Fechar', exact: true }).click();
-  await page.getByText('0 de 10 abertos').waitFor();
+  await row.getByRole('button', { name: 'Fechar', exact: true }).click();
+  await page.getByText('0 de 10', { exact: true }).waitFor();
   console.log(`Aplicativo ${await app.evaluate(({ app: a }) => a.getVersion())} OK`);
 } finally {
   await app.close();

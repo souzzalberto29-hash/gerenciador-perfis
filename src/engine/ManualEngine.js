@@ -10,17 +10,21 @@ export function acceptLanguages(locale) {
   return [...new Set([locale, locale.split('-')[0], 'en-US', 'en'])].join(',');
 }
 
+/** Disfarces do motor que se denunciam ou quebram sites. Medições em README.md, nesta pasta. */
+export const DISABLED_SPOOFING = Object.freeze(['gpu', 'audio', 'font', 'canvas', 'clientrects']);
+
 const languageArgs = (locale) => (locale ? [`--lang=${locale}`, `--accept-lang=${acceptLanguages(locale)}`] : []);
 
 /**
  * Opções do fingerprint-chromium. Do perfil só entram idioma e fuso: user-agent,
  * platform e placa de vídeo digitados à mão contradizem o resto do navegador.
  *
- * "gpu", "audio" e "font" ficam desligados porque o disfarce do motor se denuncia: o
- * WebGL diz NVIDIA e o WebGPU diz Intel; o áudio devolve uma taxa diferente da pedida;
- * e somem fontes que todo Windows tem, como a Tahoma.
+ * Os disfarces de DISABLED_SPOOFING ficam desligados porque se denunciam: o WebGL diz
+ * NVIDIA e o WebGPU diz Intel; o áudio devolve uma taxa diferente da pedida; somem fontes
+ * que todo Windows tem, como a Tahoma; as medidas da página saem alteradas; e o do canvas
+ * ainda faz measureText devolver quase zero, o que quebra sites que desenham texto.
  */
-export function fingerprintChromiumArgs(profile, { language, version, disableSpoofing = ['gpu', 'audio', 'font'] } = {}) {
+export function fingerprintChromiumArgs(profile, { language, version, disableSpoofing = DISABLED_SPOOFING } = {}) {
   const { locale, timezoneId } = profile.fingerprint_config;
   return [
     `--fingerprint=${requireSeed(profile)}`,

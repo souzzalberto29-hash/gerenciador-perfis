@@ -25,6 +25,7 @@ test('opções do motor: idioma e fuso do perfil, nunca automação nem outro si
   assert.ok(args.includes('--timezone=Asia/Tokyo'));
   assert.ok(args.includes('--accept-lang=fr-FR,fr,en-US,en'));
   assert.ok(args.includes('--fingerprint-platform=windows'));
+  assert.ok(args.includes('--disable-spoofing=gpu,audio,font,canvas,clientrects'));
   assert.ok(!args.some((a) => /automation|remote-debugging|user-agent|mac/i.test(a)));
 });
 

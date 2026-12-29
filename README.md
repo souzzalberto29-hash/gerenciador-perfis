@@ -34,10 +34,12 @@ src/
     secrets.js          único lugar que lê e grava senha e link de rotação
   core/
     proxyBridge.js      pontes locais: SOCKS5 com senha e teste de proxy
-    checkFingerprint.js compara o fingerprint salvo com o que a página vê
+    checkFingerprint.js confere idioma, fuso, tela, webdriver e WebRTC
+    region.js           fuso e idioma pelo país do proxy
     ProfileManager.js   criar, listar, alterar, apagar, exportar e importar perfis
     BrowserLauncher.js  abrir e fechar navegadores, limite de abertos
-    fingerprint.js      user-agent e viewport (a versão avançada entra aqui)
+    fingerprint.js      idioma, fuso, tela e tema de cada perfil
+  engine/               navegadores que um perfil pode usar, download e laboratório
   api/                  rotas, segurança e tratamento de erros
   utils/                logger, validação e leitura de proxy, tipos de erro
 public/                 interface simples (HTML, CSS e JS puros)
@@ -55,7 +57,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 |---|---|
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
-| `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes` opcionais) |
+| `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um |
 | `PUT /profiles/:id` | altera só os campos enviados |
@@ -66,6 +68,8 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `POST /profiles/:id/open` | abre o navegador |
 | `POST /profiles/:id/close` | fecha o navegador |
 | `POST /browsers/close-all` | fecha todos |
+| `GET /engine` | situação do navegador extra e andamento do download |
+| `POST /engine/download` | começa a baixar o navegador extra |
 | `GET /proxies` e `GET /proxies/:id` | proxies com perfis, último teste e alertas, sem os segredos |
 | `POST /proxies` | cadastra (`proxy` em texto, ou `type`, `host`, `port`, `username`, `password`; mais `name`, `tags`, `rotation_url`) |
 | `PUT /proxies/:id` | altera só os campos enviados, para todos os perfis que usam |
@@ -91,6 +95,49 @@ Na importação também vale `usuario:senha@ip:porta`.
 O teste usa o [ipwho.is](https://ipwho.is), que vê o IP do proxy. O plano grátis dá 1000 consultas por dia
 para cada IP de saída. Para trocar, defina `IP_LOOKUP_URL`; as opções comparadas estão em `src/proxy/ipLookup.js`.
 
+## Navegador de cada perfil
+
+Em "Editar perfil", o campo **Navegador** tem duas opções:
+
+- **Padrão:** o Chromium que vem no programa.
+- **Fingerprint Chromium 158:** baixado uma vez (209 MB), pelo botão na mesma tela. Fica em `engines`, dentro da pasta de dados.
+
+Um perfil já usado no padrão (161) não abre no 158, que é mais antigo: crie um perfil novo.
+O contrário funciona, mas não tem volta.
+
+Na API, `engine` aceita `playwright` ou `fingerprint-chromium`, e `engine_version` mostra a última versão que abriu o perfil.
+Medições e limites de cada um: `src/engine/README.md`.
+
+## Fuso e idioma
+
+No automático (padrão), o perfil abre com o fuso e o idioma do país do proxy. Sem proxy, usa o fuso do PC
+e o idioma de `DEFAULT_LANGUAGE`. O que você escolher à mão sempre vence.
+
+Com algo no automático, o proxy é testado antes de abrir se nunca foi testado, se o último teste falhou, se o
+IP foi girado ou se o último sucesso tem mais de 24 horas. `POST /profiles/:id/open` pode recusar com:
+
+| Código | Motivo |
+|---|---|
+| `PROXY_FAILED` | o proxy não funcionou |
+| `COUNTRY_CHANGED` | o país mudou; envie `{ "force": true }` para abrir mesmo assim |
+| `IP_LOOKUP_FAILED` | o serviço de consulta falhou e não há teste anterior |
+
+Países com vários idiomas usam o mais falado: Suíça `de-CH`, Bélgica `nl-BE`, Canadá `en-CA`. País fora da
+tabela (`src/core/region.js`) usa `en-US`.
+
+## Ajustes do navegador (`fingerprint_config`)
+
+| Campo | Valores | `null` (padrão) |
+|---|---|---|
+| `locale` | idioma, como `pt-BR` | automático |
+| `timezoneId` | fuso, como `America/Sao_Paulo` | automático |
+| `viewport` | `{ "width", "height" }` de 100 a 10000 | acompanha a janela |
+| `colorScheme` | `light` ou `dark` | tema do sistema |
+
+Com `viewport` fixo, a janela fica maior que a tela informada aos sites. Prefira `null`.
+O programa não disfarça user-agent, placa de vídeo nem plataforma: os sites veem os valores do navegador.
+Exportações antigas continuam valendo: os campos que não existem mais são ignorados.
+
 ## Atualização do banco
 
 Quando uma versão nova muda o banco, ela antes grava uma cópia ao lado dele: `profiles.db.v0-<data>.bak`.
@@ -104,6 +151,8 @@ npm run check                    # perfil temporário com o fingerprint padrão
 npm run check -- <id>            # um perfil seu (precisa estar fechado)
 npm run check -- <id> --hidden   # sem mostrar a janela
 ```
+
+`webdriver` aparece como limitação conhecida: os sites conseguem ver que há automação. Só confere o navegador padrão.
 
 Cada perfil traz `status`: `closed`, `opening`, `open` ou `closing`.
 Erros vêm como `{ "error": { "code", "message" } }`.
@@ -127,7 +176,8 @@ npm run release   # publica
 
 ## Bom saber
 
-- **Não é antidetect ainda.** Os sites conseguem perceber que o navegador é automatizado (`navigator.webdriver`).
+- **No navegador padrão, os sites conseguem perceber a automação** (`navigator.webdriver`). No Fingerprint Chromium, não.
+- **Perfis do mesmo PC mostram a mesma placa de vídeo, canvas, áudio e fontes**, como vários Chromes na mesma máquina. O que os separa é o proxy, os cookies, o fuso e o idioma.
 - **WebRTC só sai pelo proxy** nos perfis que têm proxy. Em troca, chamadas de vídeo neles podem falhar ou piorar.
 - **Senhas de proxy ficam em texto puro** no banco, nas cópias `.bak` e em `GET /profiles/:id`. As listas e os logs não mostram. Não compartilhe a pasta `data/`.
 - **A exportação leva a senha do proxy, mas não leva cookies nem logins.** O perfil importado começa deslogado.

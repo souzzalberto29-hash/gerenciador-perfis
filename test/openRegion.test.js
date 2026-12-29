@@ -16,6 +16,7 @@ async function start(t, overrides) {
     launched.push(options);
     const context = new EventEmitter();
     context.pages = () => [];
+    context.browser = () => null;
     context.close = async () => { context.emit('close'); };
     return context;
   });

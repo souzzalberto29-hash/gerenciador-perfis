@@ -61,6 +61,9 @@ for (const options of engines) {
     assert.match(second.report.only.cookie, /lab=login/);
     assert.equal(second.report.only.stored, 'login');
     assert.equal(second.report.page.canvas, first.report.page.canvas);
+    const { canvas, page } = first.report.only.textWidths;
+    assert.ok(Math.abs(canvas - page) < 1, `texto mede ${canvas} no canvas e ${page} na página`);
+    assert.equal(first.report.page.canvasTampered, 0);
   });
 
   test(`${options.name}: WebRTC não sai por fora do proxy`, { skip }, async (t) => {

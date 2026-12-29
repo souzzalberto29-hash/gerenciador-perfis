@@ -17,6 +17,8 @@ import { checkFingerprint } from '../src/core/checkFingerprint.js';
 import { buildFingerprint } from '../src/core/fingerprint.js';
 import { ProfileManager } from '../src/core/ProfileManager.js';
 import { openDatabase } from '../src/db/database.js';
+import { ProxyService } from '../src/proxy/ProxyService.js';
+import { ProxyStore } from '../src/proxy/ProxyStore.js';
 
 async function main() {
   const { values, positionals } = parseArgs({
@@ -26,12 +28,23 @@ async function main() {
   loadEnvFile();
   const config = loadConfig();
 
+  const launcher = new BrowserLauncher({
+    headless: values.hidden, channel: config.browserChannel, language: config.defaultLanguage,
+  });
+
   let tempDir;
   let profile;
   if (positionals[0]) {
     const db = openDatabase(config.dbPath);
     try {
-      profile = new ProfileManager({ db, profilesDir: config.profilesPath }).getProfileById(positionals[0]);
+      // Mesmo caminho do programa: testa o proxy se preciso e decide fuso e idioma.
+      const proxyStore = new ProxyStore(db);
+      const profileManager = new ProfileManager({ db, profilesDir: config.profilesPath, proxyStore });
+      const proxyService = new ProxyService({
+        store: proxyStore, browserLauncher: launcher, lookupUrl: config.ipLookupUrl,
+        timeoutMs: config.proxyTimeoutMs, language: config.defaultLanguage,
+      });
+      profile = await proxyService.prepareOpen(() => profileManager.getProfileById(positionals[0]));
     } finally {
       db.close();
     }
@@ -40,9 +53,6 @@ async function main() {
     profile = { id: 'temporario', name: 'Temporário', proxy: null, userDataDir: tempDir, fingerprint_config: buildFingerprint() };
   }
 
-  const launcher = new BrowserLauncher({
-    headless: values.hidden, channel: config.browserChannel, language: config.defaultLanguage,
-  });
   try {
     await launcher.open(profile);
     const results = await checkFingerprint(launcher.getContext(profile.id), {
