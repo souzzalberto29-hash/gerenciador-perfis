@@ -1,3 +1,4 @@
+import { refreshBackup } from './backup.js';
 import { engineChange, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies } from './proxies.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
@@ -470,6 +471,7 @@ function showView(next) {
   for (const section of document.querySelectorAll('[data-screen]')) section.hidden = section.dataset.screen !== view;
   for (const item of document.querySelectorAll('nav button')) item.setAttribute('aria-pressed', String(item.dataset.view === view));
   if (view === 'proxies') refreshProxies().catch((error) => showError($('proxy-message'), error));
+  if (view === 'backup') refreshBackup();
 }
 document.querySelector('nav').addEventListener('click', (event) => {
   const next = event.target.closest('button')?.dataset.view;
@@ -484,6 +486,7 @@ async function poll() {
   try {
     await refresh();
     if (view === 'proxies') await refreshProxies();
+    if (view === 'backup') await refreshBackup();
     if (offline) showError($('message'), null);
     offline = false;
   } catch (error) {

@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isValidLookupUrl } from './proxy/ipLookup.js';
@@ -73,6 +74,8 @@ export function loadConfig(env = process.env) {
     dbPath: path.join(dataDir, 'profiles.db'),
     enginesPath: path.join(dataDir, 'engines'),
     profilesPath: path.join(dataDir, 'profiles'),
+    // Fora da pasta de dados: apagar uma não leva a outra. A tela de Backup pode trocar.
+    backupPath: path.resolve(PROJECT_ROOT, env.BACKUP_DIR || path.join(os.homedir(), 'Backup do Gerenciador de Perfis')),
     logPath: path.join(PROJECT_ROOT, 'logs', 'app.log'),
     maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
     // Idioma que os navegadores informam aos sites.

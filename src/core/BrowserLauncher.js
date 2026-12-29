@@ -11,15 +11,18 @@ const LAST_PAGE_GRACE_MS = 500;
 export class BrowserLauncher {
   #maxOpen;
   #getEngine;
+  #beforeOpen;
   /** profileId -> { status, openedAt, session, ready } */
   #open = new Map();
 
   /**
    * `getEngine(nome)` devolve o motor que o perfil escolheu. Para testes e scripts, `engine`
    * vale para todos os perfis; sem nenhum dos dois, só abre perfis do navegador padrão.
+   * `beforeOpen(id)` roda com a vaga já reservada: libera a pasta do perfil ou lança o motivo de não poder.
    */
-  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine } = {}) {
+  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine, beforeOpen = async () => {} } = {}) {
     this.#maxOpen = maxOpen;
+    this.#beforeOpen = beforeOpen;
     if (getEngine || engine) this.#getEngine = getEngine ?? (() => engine);
     else {
       const standard = createEngine({ headless, channel, language });
@@ -109,6 +112,7 @@ export class BrowserLauncher {
 
   async #launch(profile, entry) {
     try {
+      await this.#beforeOpen(profile.id);
       const engine = await this.#getEngine(profile.engine ?? DEFAULT_ENGINE);
       entry.session = await engine.launch(profile, { proxy: parseProxy(profile.proxy) });
       entry.status = 'open';

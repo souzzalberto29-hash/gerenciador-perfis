@@ -106,6 +106,23 @@ small { color: var(--muted); font-weight: 400; }
 #proxy-rows td.test, #proxy-rows td.users { max-width: 230px; }
 #proxy-rows .actions { flex-wrap: wrap; min-width: 250px; }
 
+/* Backup */
+.scroll { overflow-y: auto; }
+.notice { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); }
+.notice p { margin: 4px 0; }
+.facts { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0 0 12px; }
+.facts dt { color: var(--muted); font-size: 13px; }
+.facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+#backup-warning { margin: 0 0 12px; }
+#backup-result { margin-bottom: 12px; }
+#backup-result p { margin: 2px 0; }
+#backup-rows details p { margin: 4px 0; }
+#undo { margin: 20px 0; }
+#undo h2 { margin-bottom: 10px; font-size: 16px; }
+dialog.wide { width: min(760px, calc(100vw - 32px)); }
+dialog.wide > .actions { margin-top: 14px; }
+.restore-list { max-height: 45vh; margin-top: 10px; overflow: auto; }
+
 /* Janela estreita: o menu lateral vira só ícones */
 @media (max-width: 860px) {
   body { grid-template-columns: 62px minmax(0, 1fr); }

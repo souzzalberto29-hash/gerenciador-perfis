@@ -14,6 +14,7 @@
     <nav aria-label="Telas">
       <button type="button" data-view="profiles" aria-pressed="true" title="Perfis"><svg class="icon" aria-hidden="true"><use href="icons.svg#window"/></svg><span>Perfis</span></button>
       <button type="button" data-view="proxies" aria-pressed="false" title="Proxies"><svg class="icon" aria-hidden="true"><use href="icons.svg#globe"/></svg><span>Proxies</span></button>
+      <button type="button" data-view="backup" aria-pressed="false" title="Backup"><svg class="icon" aria-hidden="true"><use href="icons.svg#backup"/></svg><span>Backup</span></button>
     </nav>
     <dl class="usage">
       <div><dt>Perfis</dt><dd id="total">-</dd></div>
@@ -110,6 +111,42 @@
         <p id="proxy-empty" class="empty" hidden></p>
       </div>
       <div class="pager"><span id="proxy-summary" role="status"></span></div>
+    </div>
+  </main>
+
+  <main data-screen="backup" hidden>
+    <div class="tabs"><h2>Backup</h2></div>
+    <p id="backup-message" class="error" role="alert" hidden></p>
+    <div class="panel scroll">
+      <div class="notice">
+        <p><strong>Os logins só voltam neste PC, com este mesmo usuário do Windows.</strong> O Windows protege os cookies com uma chave que é só daqui. Em outro PC, ou depois de formatar, voltam os perfis, proxies, grupos e anotações, mas conte com entrar de novo em cada site.</p>
+        <p><strong>Não compartilhe a pasta do backup.</strong> Ela contém os seus logins.</p>
+      </div>
+      <dl class="facts">
+        <div><dt>Último backup</dt><dd id="backup-last">-</dd></div>
+        <div><dt>Tamanho</dt><dd id="backup-size">-</dd></div>
+        <div><dt>Pasta</dt><dd id="backup-path">-</dd></div>
+      </dl>
+      <p id="backup-warning" class="bad" hidden></p>
+      <div class="toolbar">
+        <button id="backup-run" type="button" class="primary">Fazer backup agora</button>
+        <button id="backup-settings" type="button">Pasta e opções</button>
+        <span id="backup-step" class="muted" role="status"></span>
+        <progress id="backup-progress" max="1" value="0" aria-label="Andamento" hidden></progress>
+      </div>
+      <div id="backup-result" role="status" hidden></div>
+      <table>
+        <thead><tr><th>Data</th><th>Perfis</th><th>Tamanho</th><th>Ficaram de fora</th><th class="operation">Operação</th></tr></thead>
+        <tbody id="backup-rows"></tbody>
+      </table>
+      <p id="backup-empty" class="empty" hidden>Nenhum backup ainda.</p>
+      <section id="undo" hidden>
+        <h2>Restaurações que dá para desfazer</h2>
+        <table>
+          <thead><tr><th>Perfil</th><th>Restaurado em</th><th>Dá para desfazer até</th><th class="operation">Operação</th></tr></thead>
+          <tbody id="undo-rows"></tbody>
+        </table>
+      </section>
     </div>
   </main>
 
@@ -228,6 +265,43 @@
         <button type="submit" class="primary">Salvar</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="backup-editor" aria-labelledby="backup-editor-title">
+    <form id="backup-form" autocomplete="off">
+      <h2 id="backup-editor-title">Pasta e opções do backup</h2>
+      <label>Pasta do backup
+        <input name="destination" required spellcheck="false" placeholder="E:\Backup">
+        <small>De preferência num HD externo. Se a pasta já tiver outros arquivos, crio uma subpasta. Os backups da pasta antiga continuam lá.</small>
+      </label>
+      <button id="backup-pick" type="button" hidden>Escolher pasta</button>
+      <label>Quantos backups guardar <input name="keep" type="number" min="1" max="100" required></label>
+      <label class="check"><input name="automatic" type="checkbox"> Fazer sozinho uma vez por dia, com o programa ligado</label>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="restore" class="wide" aria-labelledby="restore-title">
+    <h2 id="restore-title"></h2>
+    <p class="muted">Restaurar devolve o perfil como estava nesse dia. O que existe hoje fica guardado por 7 dias, para você poder desfazer.</p>
+    <p id="restore-error" class="error" role="alert" hidden></p>
+    <input id="restore-search" type="search" placeholder="Buscar por nome ou número" aria-label="Filtrar perfis do backup">
+    <div class="restore-list">
+      <table>
+        <thead><tr><th>Nº</th><th>Nome</th><th>Cópia de</th><th>Hoje</th><th class="operation">Operação</th></tr></thead>
+        <tbody id="restore-rows"></tbody>
+      </table>
+      <p id="restore-more" class="empty" hidden></p>
+    </div>
+    <div class="actions">
+      <button id="restore-close" type="button">Fechar janela</button>
+      <button id="restore-all" type="button" class="danger">Restaurar todos</button>
+      <button id="restore-missing" type="button" class="primary">Restaurar os que faltam</button>
+    </div>
   </dialog>
 </body>
 </html>

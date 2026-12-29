@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import express from 'express';
+import { createBackupRoutes } from './backupRoutes.js';
 import { errorHandler, notFound } from './errorHandler.js';
 import { createEngineRoutes } from './engineRoutes.js';
 import { createProxyRoutes } from './proxyRoutes.js';
@@ -8,7 +9,7 @@ import { localOnly, pageHeaders } from './security.js';
 
 const PUBLIC_DIR = fileURLToPath(new URL('../../public', import.meta.url));
 
-export function createApp({ profileManager, browserLauncher, proxyStore, proxyService, engines, allowedOrigins = [] }) {
+export function createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, engines, allowedOrigins = [] }) {
   const app = express();
   app.disable('x-powered-by');
   app.use(localOnly(allowedOrigins));
@@ -16,9 +17,10 @@ export function createApp({ profileManager, browserLauncher, proxyStore, proxySe
   app.use(express.static(PUBLIC_DIR));
   app.use('/proxies/import', express.json({ limit: '2mb' })); // listas grandes passam do limite padrão
   app.use(express.json());
-  app.use(createRoutes({ profileManager, browserLauncher, proxyService }));
+  app.use(createRoutes({ backupService, profileManager, browserLauncher, proxyService }));
   app.use(createProxyRoutes({ proxyStore, proxyService }));
   app.use(createEngineRoutes({ engines }));
+  app.use(createBackupRoutes({ backupService }));
   app.use(notFound);
   app.use(errorHandler);
   return app;
