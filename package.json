@@ -13,6 +13,7 @@
     "dev": "node --watch src/index.js",
     "setup": "playwright install chromium",
     "check": "node scripts/check-fingerprint.js",
+    "check:external": "node scripts/check-external.js",
     "test": "node --test",
     "app": "electron .",
     "dist": "node scripts/prepare-browser.js && electron-builder --win --publish never",

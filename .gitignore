@@ -7,3 +7,6 @@ data/
 # Gerados ao montar o instalador
 dist/
 build/browsers/
+
+# Relatórios de sites de fingerprint: têm o IP e fotos das páginas
+reports/
