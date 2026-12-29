@@ -8,9 +8,9 @@ const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
 export function createRoutes({ profileManager, browserLauncher, proxyService, engines }) {
   const router = Router();
-  const withStatus = (profile) => ({ ...profile, status: browserLauncher.getStatus(profile.id) });
-
+  // Nenhuma resposta traz a senha do proxy. Devolver o texto escondido num PUT mantém a senha.
   const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
+  const withStatus = (profile) => ({ ...masked(profile), status: browserLauncher.getStatus(profile.id) });
 
   router.get('/health', (req, res) => {
     res.json({ status: 'ok' });
@@ -36,9 +36,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService, en
     res.status(201).json(withStatus(profile));
   });
 
-  // Na lista a senha do proxy vem escondida. Devolver o texto escondido num PUT mantém a senha.
   router.get('/profiles', (req, res) => {
-    res.json(profileManager.getAllProfiles().map(masked).map(withStatus));
+    res.json(profileManager.getAllProfiles().map(withStatus));
   });
 
   router.get('/profiles/:id', (req, res) => {

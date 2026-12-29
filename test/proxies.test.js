@@ -49,21 +49,24 @@ test('perfis: o campo proxy continua valendo e proxy_id é a alternativa', async
   const text = '1.2.3.4:80:maria:segredo';
   const a = (await api('POST', '/profiles', { name: 'A', proxy: text })).body;
   const b = (await api('POST', '/profiles', { name: 'B', proxy_id: a.proxy_id })).body;
-  assert.equal(b.proxy, text);
+  const hidden = '1.2.3.4:80:maria:********';
+  assert.deepEqual([a.proxy, b.proxy, proxyStore.getText(b.proxy_id)], [hidden, hidden, text]);
   assert.deepEqual(proxyStore.list()[0].profiles.map((p) => p.name), ['A', 'B']); // um proxy, dois perfis
   assert.equal((await api('DELETE', `/proxies/${a.proxy_id}`)).body.error.code, 'PROXY_IN_USE');
 
   // A lista esconde a senha; devolver o texto escondido não a estraga.
   const listed = (await api('GET', '/profiles')).body.find((p) => p.id === a.id);
-  assert.equal(listed.proxy, '1.2.3.4:80:maria:********');
-  assert.equal((await api('PUT', `/profiles/${a.id}`, { ...listed, notes: 'oi' })).body.proxy, text);
+  assert.equal(listed.proxy, hidden);
+  assert.equal((await api('PUT', `/profiles/${a.id}`, { ...listed, notes: 'oi' })).body.proxy, hidden);
+  assert.equal(proxyStore.getText(a.proxy_id), text);
   assert.equal((await api('POST', '/profiles', { name: 'C', proxy: listed.proxy })).status, 400);
 
   // Trocar o texto de um perfil não mexe no outro, mesmo devolvendo o proxy_id antigo junto.
   const changed = (await api('PUT', `/profiles/${a.id}`, { proxy: '5.6.7.8:90', proxy_id: a.proxy_id })).body;
   assert.equal(changed.proxy, '5.6.7.8:90');
   assert.notEqual(changed.proxy_id, a.proxy_id);
-  assert.equal((await api('GET', `/profiles/${b.id}`)).body.proxy, text);
+  assert.equal((await api('GET', `/profiles/${b.id}`)).body.proxy, hidden);
+  assert.equal(proxyStore.getText(b.proxy_id), text);
 
   assert.equal((await api('PUT', `/profiles/${b.id}`, { proxy: '9.9.9.9:1', proxy_id: changed.proxy_id })).status, 400);
   assert.equal((await api('PUT', `/profiles/${b.id}`, { proxy_id: 'nada' })).status, 404);

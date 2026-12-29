@@ -93,6 +93,11 @@
   <main data-screen="proxies" hidden>
     <div class="tabs"><h2>Proxies</h2></div>
     <p id="proxy-message" class="error" role="alert" hidden></p>
+    <p id="unprotected" class="notice" role="status" hidden></p>
+    <div id="old-copies" class="notice" hidden>
+      <p id="old-copies-text"></p>
+      <button id="delete-old-copies" type="button" class="danger">Apagar cópias antigas</button>
+    </div>
     <div class="panel">
       <div class="filters">
         <div class="search"><svg class="icon" aria-hidden="true"><use href="icons.svg#search"/></svg><input id="proxy-search" type="search" placeholder="Filtrar por apelido, endereço, IP ou país" aria-label="Filtrar proxies"></div>

@@ -29,6 +29,17 @@ function normalizeNotes(notes) {
   return notes;
 }
 
+/** O aviso vai dentro do arquivo: quem o abrir depois também precisa saber. */
+function withExportWarnings(profile) {
+  const warnings = [];
+  if (profile.proxy_unreadable) {
+    warnings.push('A senha do proxy não pôde ser lida e não está neste arquivo. Antes de importar, corrija o campo proxy.');
+  } else if (parseProxy(profile.proxy)?.password) {
+    warnings.push('Este arquivo tem a senha do proxy em texto puro. Guarde em lugar seguro e apague depois de usar.');
+  }
+  return { ...profile, warnings };
+}
+
 /** Aceita o JSON como texto ou já convertido em objeto. */
 function readImportData(jsonData) {
   let data = jsonData;
@@ -236,20 +247,20 @@ export class ProfileManager {
   }
 
   /**
-   * JSON completo do perfil, inclusive a senha do proxy.
+   * JSON completo do perfil, inclusive a senha do proxy em texto puro: `warnings` avisa.
    * Cookies e logins não entram: eles ficam na pasta do perfil.
    */
   exportProfile(id) {
     const profile = this.getProfileById(id);
     logger.info('Perfil exportado', { id });
-    return profile;
+    return withExportWarnings(profile);
   }
 
   /** Lista com o JSON completo de todos os perfis. */
   exportAllProfiles() {
     const profiles = this.getAllProfiles();
     logger.info('Todos os perfis exportados', { total: profiles.length });
-    return profiles;
+    return profiles.map(withExportWarnings);
   }
 
   /**
@@ -312,9 +323,11 @@ export class ProfileManager {
   }
 
   #toProfile(row) {
+    const { text, unreadable } = row.proxy_id ? this.#proxies.readText(row.proxy_id) : { text: null, unreadable: false };
     return {
       ...row,
-      proxy: row.proxy_id && this.#proxies.getText(row.proxy_id),
+      proxy: text,
+      proxy_unreadable: unreadable,
       userDataDir: this.#resolveFolder(row.userDataDir),
       fingerprint_config: JSON.parse(row.fingerprint_config),
       tags: JSON.parse(row.tags),

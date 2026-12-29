@@ -63,6 +63,7 @@ export class ProxyService {
       if (current.proxy_id !== profile.proxy_id) {
         throw new ConflictError('O proxy do perfil foi trocado enquanto ele abria. Tente de novo.', 'PROFILE_CHANGED');
       }
+      if (current.proxy_id) this.#store.getConnection(current.proxy_id); // lança se a senha estiver ilegível
       const proxy = current.proxy_id ? this.#store.get(current.proxy_id) : null;
       if (needsProxyRegion(current)) this.#checkCountry(proxy, force);
       const ready = resolveRegion(current, { proxy, language: this.#language });

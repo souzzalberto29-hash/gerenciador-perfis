@@ -10,7 +10,12 @@ test('exportar e importar mantém os dados e cria um perfil novo', async (t) => 
     fingerprint_config: { locale: 'en-US', viewport: { width: 800, height: 600 } }, tags: ['a'], notes: 'oi',
   });
   const exported = profileManager.exportProfile(original.id);
-  assert.deepEqual(exported, original);
+  const { warnings, ...data } = exported;
+  assert.deepEqual(data, original);
+  assert.match(warnings.join(), /senha do proxy em texto puro/);
+  const open = await profileManager.createProfile('Sem senha', '1.2.3.4:81');
+  assert.deepEqual(profileManager.exportProfile(open.id).warnings, []);
+  await profileManager.deleteProfile(profileManager.trashProfile(open.id).id);
 
   for (const data of [exported, JSON.stringify(exported)]) {
     const copy = await profileManager.importProfile(data);
