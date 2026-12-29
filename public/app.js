@@ -1,5 +1,6 @@
 import { engineChange, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies } from './proxies.js';
+import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
 
 const REFRESH_MS = 3000;
@@ -304,6 +305,7 @@ async function openEditor(id) {
   form.elements.tags.value = profile?.tags.join(', ') ?? '';
   form.elements.group_name.value = profile?.group_name ?? groupFilter ?? '';
   form.elements.notes.value = profile?.notes ?? '';
+  fillRegion(form, profile?.fingerprint_config);
   showError($('form-error'), null);
   $('editor').showModal();
 }
@@ -313,7 +315,8 @@ form.addEventListener('submit', async (event) => {
   const { name, proxy, proxy_id: proxyId, tags, group_name: group, notes } = form.elements;
   const chosen = proxyId.value ? { proxy_id: proxyId.value } : { proxy: proxy.value.trim() || null };
   const body = {
-    name: name.value, ...(proxyTouched ? chosen : {}), tags: splitTags(tags.value), group_name: group.value, notes: notes.value, ...engineChange(),
+    name: name.value, ...(proxyTouched ? chosen : {}), tags: splitTags(tags.value), group_name: group.value, notes: notes.value,
+    ...engineChange(), ...readRegion(form),
   };
   const submit = form.querySelector('[type="submit"]');
   submit.disabled = true;
@@ -351,7 +354,7 @@ $('rows').addEventListener('click', (event) => {
     else selected.delete(id);
     render();
   } else if (action === 'menu') openMenu(target, find(id));
-  else runOnProfile(id, () => api('POST', `/profiles/${id}/${action}`));
+  else runOnProfile(id, () => (action === 'open' ? openProfile(find(id)) : api('POST', `/profiles/${id}/${action}`)));
 });
 
 $('row-menu').addEventListener('click', (event) => {
@@ -374,7 +377,7 @@ $('select-all').addEventListener('change', ({ target }) => {
   render();
 });
 
-$('bulk-open').addEventListener('click', () => runOnSelected(isClosed, ({ id }) => api('POST', `/profiles/${id}/open`)));
+$('bulk-open').addEventListener('click', () => runOnSelected(isClosed, openProfile));
 $('bulk-close').addEventListener('click', () => runOnSelected((p) => p.status === 'open', ({ id }) => api('POST', `/profiles/${id}/close`)));
 $('bulk-delete').addEventListener('click', () => {
   const targets = profiles.filter((p) => selected.has(p.id) && isClosed(p));

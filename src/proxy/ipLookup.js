@@ -3,6 +3,7 @@ import https from 'node:https';
 import { isIP } from 'node:net';
 import tls from 'node:tls';
 import { openTestBridge } from '../core/proxyBridge.js';
+import { normalizeTimezone } from '../core/region.js';
 import { AppError } from '../utils/errors.js';
 import { formatProxy, parseProxy } from '../utils/proxy.js';
 
@@ -101,15 +102,6 @@ function readThrough({ socket, target, signal }) {
   });
 }
 
-function readTimezone(value) {
-  if (typeof value !== 'string') return null;
-  try {
-    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone && value;
-  } catch {
-    return null;
-  }
-}
-
 /** Entende os nomes de campo dos serviços mais comuns. Só o IP é obrigatório. */
 export function parseLookup(text) {
   let data;
@@ -126,7 +118,7 @@ export function parseLookup(text) {
   return {
     ip: ip.toLowerCase(),
     country: /^[a-z]{2}$/i.test(country) ? country.toUpperCase() : null,
-    timezone: readTimezone(data.timezone?.id ?? data.timezone),
+    timezone: normalizeTimezone(data.timezone?.id ?? data.timezone),
   };
 }
 

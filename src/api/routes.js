@@ -76,8 +76,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   });
 
   router.post('/profiles/:id/open', async (req, res) => {
-    const profile = profileManager.getProfileById(req.params.id);
-    proxyService.beforeOpen(profile);
+    // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
+    const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
     const opened = await browserLauncher.open(profile);
     profileManager.recordOpened(profile.id, opened.engineVersion);
     res.json(opened);

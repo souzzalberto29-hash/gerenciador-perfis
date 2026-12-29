@@ -10,9 +10,10 @@ const json = (body, status = 200) => {
 /**
  * Proxy falso que também faz o papel do serviço de consulta: responde "proxy.reply"
  * a qualquer site pedido. Mude reply, status ou hang durante o teste.
+ * "requests" guarda o texto de cada pedido que os sites receberiam.
  */
 export async function startFakeProxy(t, { type = 'http', username, password, ...reply } = {}) {
-  const proxy = { reply: { ip: '203.0.113.1', country_code: 'BR', timezone: { id: 'America/Sao_Paulo' }, ...reply }, status: 200, hang: false, hits: 0, active: 0, peak: 0 };
+  const proxy = { reply: { ip: '203.0.113.1', country_code: 'BR', timezone: { id: 'America/Sao_Paulo' }, ...reply }, status: 200, hang: false, hits: 0, active: 0, peak: 0, requests: [] };
   const sockets = new Set();
 
   const answer = async (socket) => {
@@ -20,7 +21,7 @@ export async function startFakeProxy(t, { type = 'http', username, password, ...
     proxy.active += 1;
     proxy.peak = Math.max(proxy.peak, proxy.active);
     socket.on('close', () => { proxy.active -= 1; });
-    await once(socket, 'data');
+    proxy.requests.push(String((await once(socket, 'data'))[0]));
     if (!proxy.hang) setTimeout(() => socket.end(json(proxy.reply, proxy.status)), 30);
   };
 
@@ -40,6 +41,11 @@ export async function startFakeProxy(t, { type = 'http', username, password, ...
       socket.write(Buffer.from([5, 0, 0, 1, 0, 0, 0, 0, 0, 0]));
       await answer(socket);
     } catch { socket.destroy(); }
+  });
+  // Site sem HTTPS: o navegador pede direto ao proxy HTTP, sem abrir túnel.
+  server.on('request', (req, res) => {
+    proxy.requests.push(`${req.method} ${req.url}\r\nHost: ${req.headers.host}\r\nAccept-Language: ${req.headers['accept-language']}\r\n`);
+    res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(proxy.reply));
   });
   server.on('connect', (req, socket) => {
     const expected = username && `Basic ${Buffer.from(`${username}:${password}`).toString('base64')}`;

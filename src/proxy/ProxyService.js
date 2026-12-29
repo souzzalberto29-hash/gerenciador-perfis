@@ -1,20 +1,28 @@
+import { needsProxyRegion, resolveRegion } from '../core/region.js';
 import { AppError, ConflictError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
-import { DEFAULT_LOOKUP_URL, lookupExitIp, ProxyTestError } from './ipLookup.js';
+import { needsTest } from './freshness.js';
+import { DEFAULT_LOOKUP_URL, IpLookupError, lookupExitIp, ProxyTestError } from './ipLookup.js';
 
 const MAX_CONCURRENT_TESTS = 4;
 const TIMEOUT_MS = 20000;
 /** A resposta do fornecedor é descartada: basta ler um pouco para o pedido terminar. */
 const MAX_ROTATION_BYTES = 64 * 1024;
 
-/** O que sai para a rede: testar e girar proxies. */
+const countryNames = new Intl.DisplayNames('pt-BR', { type: 'region' });
+const countryLabel = (code) => `${countryNames.of(code)} (${code})`;
+
+/** O que sai para a rede: testar e girar proxies. E o que o perfil precisa saber do proxy para abrir. */
 export class ProxyService {
   #store;
   #launcher;
   #lookupUrl;
   #timeoutMs;
-  /** id do proxy -> 'testing' | 'rotating' */
+  #language;
+  /** id do proxy -> { state: 'testing' | 'rotating', work: promessa do que está em andamento } */
   #busy = new Map();
+  /** ids dos perfis esperando o teste do proxy para abrir */
+  #preparing = new Set();
   /** id do perfil -> proxy com que o navegador dele abriu (o perfil pode ter trocado depois) */
   #openedWith = new Map();
   #running = 0;
@@ -22,25 +30,83 @@ export class ProxyService {
   #stop = new AbortController();
   #pending = new Set();
 
-  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, timeoutMs = TIMEOUT_MS }) {
+  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, timeoutMs = TIMEOUT_MS, language }) {
     this.#store = store;
     this.#launcher = browserLauncher;
     this.#lookupUrl = lookupUrl;
     this.#timeoutMs = timeoutMs;
+    this.#language = language;
   }
 
   /** Lança se o proxy estiver sendo testado ou girado. */
   assertIdle(id) {
-    const state = this.#busy.get(id);
+    const state = this.#busy.get(id)?.state;
     if (!state) return;
     throw new ConflictError(`Este proxy está sendo ${state === 'testing' ? 'testado' : 'girado'}. Espere terminar.`, 'PROXY_BUSY');
   }
 
-  /** Chame logo antes de abrir o navegador: não deixa abrir no meio de uma rotação. */
-  beforeOpen(profile) {
-    if (this.#busy.get(profile.proxy_id) === 'rotating') this.assertIdle(profile.proxy_id);
-    // Um pedido repetido com o navegador aberto será recusado: não pode mudar o registro.
-    if (!this.#launcher.isOpen(profile.id)) this.#openedWith.set(profile.id, profile.proxy_id);
+  /**
+   * Confere o proxy e devolve o perfil com fuso e idioma decididos. Abra logo em seguida,
+   * sem esperar mais nada: o que foi conferido aqui pode mudar.
+   *
+   * @param {() => object} readProfile lê o perfil do banco (é lido de novo depois do teste)
+   * @param {{ force?: boolean }} options force = o usuário confirmou a mudança de país
+   */
+  async prepareOpen(readProfile, { force = false } = {}) {
+    const profile = readProfile();
+    if (this.#launcher.isOpen(profile.id)) throw new ConflictError('Este perfil já está aberto', 'PROFILE_ALREADY_OPEN');
+    if (this.#preparing.has(profile.id)) throw new ConflictError('Este perfil já está sendo aberto', 'PROFILE_ALREADY_OPEN');
+    this.#preparing.add(profile.id);
+    try {
+      if (needsProxyRegion(profile)) await this.#refreshRegion(profile.proxy_id);
+      const current = readProfile(); // pode ter sido alterado ou apagado durante o teste
+      if (current.proxy_id !== profile.proxy_id) {
+        throw new ConflictError('O proxy do perfil foi trocado enquanto ele abria. Tente de novo.', 'PROFILE_CHANGED');
+      }
+      const proxy = current.proxy_id ? this.#store.get(current.proxy_id) : null;
+      if (needsProxyRegion(current)) this.#checkCountry(proxy, force);
+      const ready = resolveRegion(current, { proxy, language: this.#language });
+      this.#beforeOpen(ready);
+      return ready;
+    } finally {
+      this.#preparing.delete(profile.id);
+    }
+  }
+
+  /** Testa se preciso. Só volta sem erro se houver dados do proxy para usar. */
+  async #refreshRegion(id) {
+    if (!needsTest(this.#store.get(id))) return;
+    try {
+      // Outro perfil com o mesmo proxy, ou a tela de proxies, pode já estar testando.
+      const running = this.#busy.get(id);
+      const proxy = await (running?.state === 'testing' ? running.work : this.test(id));
+      if (!proxy.last_test_ok) {
+        throw new AppError(`O proxy não funcionou, e o perfil não foi aberto. ${proxy.last_test_error}`, { status: 502, code: 'PROXY_FAILED' });
+      }
+    } catch (error) {
+      if (!(error instanceof IpLookupError)) throw error;
+      // O proxy respondeu; quem falhou foi o serviço. O último sucesso serve, mesmo antigo.
+      if (!this.#store.get(id).last_success_at) {
+        throw new IpLookupError(`${error.message.replace(/\.$/, '')}. Este proxy nunca foi testado com sucesso, então não dá para saber o fuso. Tente mais tarde ou escolha fuso e idioma à mão.`);
+      }
+      logger.warn('Consulta de IP falhou: usando os últimos dados do proxy', { id });
+    }
+  }
+
+  /** A mudança continua pendente até alguém confirmar, mesmo que o proxy seja testado de novo. */
+  #checkCountry({ id, accepted_country: before, last_country: now }, force) {
+    if (!before || before === now) return;
+    if (!force) {
+      throw new ConflictError(`O país do proxy mudou de ${countryLabel(before)} para ${countryLabel(now)}.`, 'COUNTRY_CHANGED');
+    }
+    this.#store.acceptCountry(id);
+    logger.info('Mudança de país confirmada', { id, from: before, to: now });
+  }
+
+  /** Não deixa abrir no meio de uma rotação e anota por qual proxy o perfil saiu. */
+  #beforeOpen(profile) {
+    if (this.#busy.get(profile.proxy_id)?.state === 'rotating') this.assertIdle(profile.proxy_id);
+    this.#openedWith.set(profile.id, profile.proxy_id);
   }
 
   /** Testa e devolve o proxy com o resultado. Poucos por vez: os demais esperam. */
@@ -126,11 +192,13 @@ export class ProxyService {
 
   async #exclusive(id, state, action) {
     this.assertIdle(id);
-    this.#busy.set(id, state);
+    const entry = { state, work: null };
+    this.#busy.set(id, entry);
     const work = action().finally(() => {
       this.#busy.delete(id);
       this.#pending.delete(work);
     });
+    entry.work = work;
     this.#pending.add(work);
     return work;
   }
