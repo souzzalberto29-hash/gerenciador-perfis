@@ -478,16 +478,11 @@ test('senha do proxy que não abre: o perfil volta e o proxy pede a senha de nov
   profileManager.trashProfile(a.id);
   await profileManager.deleteProfile(a.id);
   proxyStore.delete(proxyStore.list()[0].id);
-  const real = proxyStore.getConnection.bind(proxyStore);
-  t.mock.method(proxyStore, 'getConnection', (id) => { // como a versão com senhas criptografadas vai se comportar
-    const connection = real(id);
-    if (connection.password !== null) throw new Error('chave de outro Windows');
-    return connection;
-  });
+  const unreadable = t.mock.method(proxyStore, 'getConnection', () => { throw new Error('chave de outro Windows'); });
   const result = await restore(backup.id, { profileId: a.id });
   assert.deepEqual(result.needs_password, ['A']);
-  assert.equal(profileManager.getProfileById(a.id).proxy.includes('segredo123'), false);
-  assert.equal(proxyStore.list()[0].has_password, false);
+  unreadable.mock.restore();
+  assert.equal(profileManager.getProfileById(a.id).proxy, PROXY); // não apaga: a falha pode ser passageira
   assert.equal(await read(a.userDataDir, 'Default/Network/Cookies'), 'login de A');
 });
 

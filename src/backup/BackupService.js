@@ -9,9 +9,9 @@ import {
 } from './destination.js';
 import { BackupError, Interrupted, noDestination, noSpace } from './errors.js';
 import { checkFiles, copyChecked, hashFile, restoreFiles } from './files.js';
-import { KIND, writeManifest } from './manifest.js';
+import { KIND, MANIFEST, writeManifest } from './manifest.js';
 import { ProfileRestorer } from './ProfileRestorer.js';
-import { addMissingProxies, dropUnreadableSecrets, openBackupDatabase, readProfileRow, snapshotDatabase } from './rows.js';
+import { addMissingProxies, hasUnreadableSecret, openBackupDatabase, readProfileRow, snapshotDatabase } from './rows.js';
 import { resolveInside } from './safePath.js';
 import { BackupSettings, SETTINGS_FILE } from './settings.js';
 
@@ -351,6 +351,7 @@ export class BackupService {
       // Atualizar um banco antigo pode ter de trancar senhas: precisa ser com a chave daqui.
       await this.#copyKeys(work, signal, '');
       backupDb = await openBackupDatabase(path.join(dir, DB_NAME), work);
+      await this.#adoptKeys(work);
       for (const entry of entries) {
         if (signal.aborted) throw new Interrupted();
         const { id, name } = entry;
@@ -370,12 +371,26 @@ export class BackupService {
         job.done += 1;
       }
       if (all) {
-        for (const id of addMissingProxies(this.#db, backupDb)) dropUnreadableSecrets(this.#db, this.#proxyStore, id);
+        for (const id of addMissingProxies(this.#db, backupDb)) {
+          if (hasUnreadableSecret(this.#proxyStore, id)) result.needs_password.push(this.#proxyStore.get(id).address);
+        }
       }
       this.#lastRestore = result;
     } finally {
       backupDb?.close();
       await this.#restorer.discardWorkFolder(work);
+    }
+  }
+
+  /** Se atualizar o banco antigo criou uma chave, as senhas dele dependem dela: vem para cá, se faltar. */
+  async #adoptKeys(work) {
+    for (const name of await fs.readdir(work)) {
+      if (name === MANIFEST || !this.#isKeyFile(name)) continue;
+      const from = path.join(work, name);
+      if (!(await fs.lstat(from)).isFile()) continue;
+      await fs.copyFile(from, path.join(this.#dataDir, name), fs.constants.COPYFILE_EXCL).catch((error) => {
+        if (error.code !== 'EEXIST') throw error;
+      });
     }
   }
 

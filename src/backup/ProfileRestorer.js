@@ -10,7 +10,7 @@ import { cleanTemporary, createTemporary, layout } from './destination.js';
 import { corrupted } from './errors.js';
 import { restoreFiles } from './files.js';
 import { KIND, readManifest, removeOwned, writeManifest } from './manifest.js';
-import { dropUnreadableSecrets, readFromBackup, readProfileRow, writeProfile } from './rows.js';
+import { hasUnreadableSecret, readFromBackup, readProfileRow, writeProfile } from './rows.js';
 import { resolveInside } from './safePath.js';
 
 export const UNDO_DAYS = 7;
@@ -59,7 +59,7 @@ export class ProfileRestorer {
     return this.#clean(dir);
   }
 
-  /** Confere tudo numa pasta à parte e só então troca. Devolve true se a senha do proxy se perdeu. */
+  /** Confere tudo numa pasta à parte e só então troca. Devolve true se a senha do proxy precisa ser digitada de novo. */
   async restore({ root, entry, backupDb, signal }) {
     const release = this.#locks.startRestore(entry.id);
     let work;
@@ -150,7 +150,7 @@ export class ProfileRestorer {
       throw error;
     }
     await this.#keepOnly(profile.id, undo);
-    return createdProxy ? dropUnreadableSecrets(this.#db, this.#proxyStore, createdProxy) : false;
+    return createdProxy ? hasUnreadableSecret(this.#proxyStore, createdProxy) : false;
   }
 
   /** Pode ser chamado com a troca parada em qualquer ponto. */

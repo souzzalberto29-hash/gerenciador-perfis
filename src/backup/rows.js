@@ -84,24 +84,17 @@ export function addMissingProxies(db, backupDb) {
 }
 
 /**
- * A senha pode ter sido trancada com uma chave que este Windows não abre. Nesse caso ela é
- * apagada, para o proxy pedir de novo, em vez de derrubar a lista de perfis inteira.
- * @returns {boolean} true se a senha se perdeu
+ * A senha ou o link pode ter sido trancado com uma chave que este Windows não abre. O valor fica
+ * como está: a falha pode ser passageira, e quem usa o proxy já recusa uma senha ilegível.
+ * @returns {boolean} true se é preciso digitar de novo
  */
-export function dropUnreadableSecrets(db, proxyStore, id) {
-  const lost = (column, read) => {
-    const stored = db.prepare(`SELECT ${column} FROM proxies WHERE id = ?`).pluck().get(id);
-    if (stored === null) return false;
-    try {
-      if (read()) return false;
-    } catch {
-      // o motivo não vai para o log: poderia citar o segredo
-    }
-    db.prepare(`UPDATE proxies SET ${column} = NULL WHERE id = ?`).run(id);
-    logger.warn('Segredo do proxy não abriu depois de restaurar: precisa ser digitado de novo', { id, column });
+export function hasUnreadableSecret(proxyStore, id) {
+  try {
+    proxyStore.getConnection(id);
+    proxyStore.getRotationUrl(id);
+    return false;
+  } catch {
+    logger.warn('Senha ou link do proxy não abriu depois de restaurar', { id }); // sem o erro: poderia citar o segredo
     return true;
-  };
-  const password = lost('password', () => proxyStore.getConnection(id).password !== null);
-  const link = lost('rotation_url', () => proxyStore.getRotationUrl(id));
-  return password || link;
+  }
 }
