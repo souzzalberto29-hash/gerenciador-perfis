@@ -18,6 +18,7 @@ try {
   page.setDefaultTimeout(30000);
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByLabel('Nome', { exact: true }).fill('Teste');
+  await page.getByLabel('Navegador').selectOption('playwright'); // o que vem no instalador; o recomendado exige download
   await page.getByRole('button', { name: 'Salvar' }).click();
   const row = page.locator('#rows tr');
   await row.getByRole('button', { name: 'Abrir', exact: true }).click();

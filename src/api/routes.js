@@ -6,7 +6,7 @@ import { maskProxy } from '../utils/proxy.js';
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ profileManager, browserLauncher, proxyService }) {
+export function createRoutes({ profileManager, browserLauncher, proxyService, engines }) {
   const router = Router();
   const withStatus = (profile) => ({ ...profile, status: browserLauncher.getStatus(profile.id) });
 
@@ -76,6 +76,8 @@ export function createRoutes({ profileManager, browserLauncher, proxyService }) 
   });
 
   router.post('/profiles/:id/open', async (req, res) => {
+    // Antes do proxy: sem o navegador, não adianta testar nem perguntar sobre o país.
+    await engines.get(profileManager.getProfileById(req.params.id).engine);
     // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
     const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
     const opened = await browserLauncher.open(profile);

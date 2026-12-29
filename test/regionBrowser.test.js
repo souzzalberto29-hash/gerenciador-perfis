@@ -65,6 +65,7 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
   for (const select of [timezone, locale]) assert.equal(await select.locator('option:checked').textContent(), 'Automático pelo proxy');
   if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/fuso.png` });
   await page.getByLabel('Nome', { exact: true }).fill('Um');
+  await page.getByLabel('Navegador').selectOption('playwright'); // o recomendado exige download
   await page.getByLabel('Proxy').fill(fake.text);
   assert.equal(await save(), undefined); // automático é o padrão: nada a enviar
 

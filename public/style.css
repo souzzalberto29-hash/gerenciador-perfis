@@ -71,6 +71,7 @@ td.id { font-family: Consolas, ui-monospace, monospace; }
 td.group { min-width: 84px; max-width: 150px; overflow-wrap: break-word; }
 td.name { min-width: 150px; overflow-wrap: anywhere; }
 td.name > div:first-child { font-weight: 600; }
+td.name .engine { font-size: 12px; }
 div.proxy { font-family: Consolas, ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
 th.operation, td.operation { position: sticky; right: 0; z-index: 1; width: 1%; text-align: right; box-shadow: -8px 0 8px -8px rgb(0 0 0 / .18); }
 th.operation { z-index: 3; }
@@ -90,6 +91,15 @@ dialog { width: min(480px, calc(100vw - 32px)); max-height: calc(100vh - 32px); 
 dialog::backdrop { background: rgb(0 0 0 / .45); }
 form { display: grid; gap: 14px; }
 form .error { margin: 0; }
+/* Editar perfil: só os campos rolam, os botões ficam sempre à vista. 82px = margem, borda e respiro da janela */
+#form { display: flex; flex-direction: column; max-height: calc(100vh - 82px); }
+#form > * { flex: none; }
+#form .scroll { display: grid; gap: 14px; flex: 0 1 auto; min-height: 0; overflow-y: auto; margin: 0 -8px; padding: 4px 8px; }
+#form > .error { max-height: 5em; overflow-y: auto; }
+#engine-field, .download { display: grid; gap: 6px; }
+.download .error { margin: 0; }
+#engine-dialog-text { overflow-wrap: anywhere; }
+#engine-dialog .actions { margin-top: 18px; }
 label { display: grid; gap: 4px; font-weight: 600; }
 label input, label textarea, label select, .field select { font-weight: 400; background: var(--bg); }
 .field { display: grid; gap: 4px; }

@@ -16,7 +16,7 @@ export function createApp({ profileManager, browserLauncher, proxyStore, proxySe
   app.use(express.static(PUBLIC_DIR));
   app.use('/proxies/import', express.json({ limit: '2mb' })); // listas grandes passam do limite padrão
   app.use(express.json());
-  app.use(createRoutes({ profileManager, browserLauncher, proxyService }));
+  app.use(createRoutes({ profileManager, browserLauncher, proxyService, engines }));
   app.use(createProxyRoutes({ proxyStore, proxyService }));
   app.use(createEngineRoutes({ engines }));
   app.use(notFound);

@@ -47,11 +47,19 @@ export function readRegion(form) {
   return { fingerprint_config: Object.fromEntries(changed.map((select) => [select.name, select.value || null])) };
 }
 
-/** Abre o perfil. Se o país do proxy mudou, pergunta antes; dizer não deixa o perfil fechado. */
-export async function openProfile({ id, name }) {
+/**
+ * Abre o perfil. Se o navegador dele não foi baixado, `askDownload(perfil, erro)` oferece baixar.
+ * Se o país do proxy mudou, pergunta antes. Dizer não deixa o perfil fechado.
+ */
+export async function openProfile(profile, askDownload) {
+  const { id, name } = profile;
   try {
     await api('POST', `/profiles/${id}/open`);
   } catch (error) {
+    if (error.code === 'ENGINE_NOT_INSTALLED') {
+      if (!(await askDownload(profile, error))) return;
+      return openProfile(profile, (_, again) => { throw again; }); // sumiu logo depois de baixar: mostra o erro
+    }
     if (error.code !== 'COUNTRY_CHANGED') throw error;
     if (!confirm(`${name}: ${error.message} O fuso e o idioma vão mudar junto. Abrir mesmo assim?`)) return;
     await api('POST', `/profiles/${id}/open`, { force: true });

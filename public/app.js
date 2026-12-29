@@ -1,4 +1,5 @@
-import { engineChange, fillEngine } from './engineField.js';
+import { FINGERPRINT, offerDownload } from './engineDownload.js';
+import { engineChange, engineName, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies } from './proxies.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
@@ -29,6 +30,8 @@ let tagFilter = null;
 let page = 0;
 let menuId = null;
 let bulkRunning = false;
+/** Situação do navegador extra. Só a versão interessa aqui, e ela não muda com o programa aberto. */
+let engineInfo = null;
 
 /** Mostra só tipo e endereço: usuário e senha não aparecem na lista. */
 function proxyLabel(proxy) {
@@ -57,6 +60,16 @@ function pickCell(profile) {
   // Só o número: o nome já está na linha, e é texto livre.
   box.setAttribute('aria-label', `Selecionar o número ${profile.number}`);
   td.append(box);
+  return td;
+}
+
+function nameCell(profile) {
+  const td = twoLines('name', profile.name, profile.tags.join(', '));
+  const outdated = profile.engine === FINGERPRINT && engineInfo.outdated;
+  const line = document.createElement('div');
+  line.className = outdated ? 'engine bad' : 'engine muted';
+  line.textContent = engineName(profile.engine) + (outdated ? ', muito atrasado' : '');
+  td.append(line);
   return td;
 }
 
@@ -103,7 +116,7 @@ function row(profile) {
   const id = cell(profile.id.slice(0, 8), 'id muted');
   id.title = profile.id;
   tr.append(pickCell(profile), cell(profile.number, 'number'), id, cell(profile.group_name || '-', 'group'),
-    twoLines('name', profile.name, profile.tags.join(', ')), exitCell(profile), dateCell(profile.last_opened_at), status, operation);
+    nameCell(profile), exitCell(profile), dateCell(profile.last_opened_at), status, operation);
   return tr;
 }
 
@@ -223,6 +236,7 @@ function render() {
 }
 
 async function refresh() {
+  engineInfo ??= await api('GET', '/engine');
   const [list, status, trashed] = await Promise.all([api('GET', '/profiles'), api('GET', '/status'), api('GET', '/trash')]);
   $('total').textContent = status.profiles.total;
   $('summary').textContent = `${status.profiles.open} de ${status.maxConcurrentBrowsers}`;
@@ -308,6 +322,7 @@ async function openEditor(id) {
   fillRegion(form, profile?.fingerprint_config);
   showError($('form-error'), null);
   $('editor').showModal();
+  form.querySelector('.scroll').scrollTop = 0;
 }
 
 form.addEventListener('submit', async (event) => {
@@ -354,7 +369,7 @@ $('rows').addEventListener('click', (event) => {
     else selected.delete(id);
     render();
   } else if (action === 'menu') openMenu(target, find(id));
-  else runOnProfile(id, () => (action === 'open' ? openProfile(find(id)) : api('POST', `/profiles/${id}/${action}`)));
+  else runOnProfile(id, () => (action === 'open' ? openProfile(find(id), offerDownload) : api('POST', `/profiles/${id}/${action}`)));
 });
 
 $('row-menu').addEventListener('click', (event) => {
@@ -377,7 +392,15 @@ $('select-all').addEventListener('change', ({ target }) => {
   render();
 });
 
-$('bulk-open').addEventListener('click', () => runOnSelected(isClosed, openProfile));
+$('bulk-open').addEventListener('click', () => {
+  let declined = false; // recusou uma vez: não pergunta de novo a cada perfil
+  const askDownload = async (profile, error) => {
+    if (declined) throw error;
+    declined = !(await offerDownload(profile));
+    return !declined;
+  };
+  runOnSelected(isClosed, (profile) => openProfile(profile, askDownload));
+});
 $('bulk-close').addEventListener('click', () => runOnSelected((p) => p.status === 'open', ({ id }) => api('POST', `/profiles/${id}/close`)));
 $('bulk-delete').addEventListener('click', () => {
   const targets = profiles.filter((p) => selected.has(p.id) && isClosed(p));
