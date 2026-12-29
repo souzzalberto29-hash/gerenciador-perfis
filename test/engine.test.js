@@ -8,6 +8,7 @@ import { createEngine } from '../src/engine/index.js';
 import { acceptLanguages, clearcoteArgs } from '../src/engine/ManualEngine.js';
 import { openLocalProxy } from '../src/engine/localProxy.js';
 import { seedFromProfileId } from '../src/engine/seed.js';
+import { AppError } from '../src/utils/errors.js';
 
 test('semente: fixa por perfil, diferente entre perfis, cabe em 32 bits', () => {
   assert.equal(seedFromProfileId('a'), seedFromProfileId('a'));
@@ -43,6 +44,13 @@ test('launcher: modo manual não tem contexto e libera a vaga quando o navegador
   assert.throws(() => launcher.getContext('p'), { code: 'NO_AUTOMATION' });
   finish();
   await new Promise(setImmediate);
+  assert.equal(launcher.isOpen('p'), false);
+});
+
+test('launcher: o motivo que o motor já explicou chega a quem pediu', async () => {
+  const engine = { name: 'falso', launch: async () => { throw new AppError('Não foi possível ler este PC', { status: 503, code: 'PC_UNREADABLE' }); } };
+  const launcher = new BrowserLauncher({ engine });
+  await assert.rejects(launcher.open({ id: 'p', name: 'p', proxy: null }), { code: 'PC_UNREADABLE', status: 503 });
   assert.equal(launcher.isOpen('p'), false);
 });
 

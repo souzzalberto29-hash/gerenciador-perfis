@@ -16,6 +16,14 @@ async function stopBackend() {
   if (failed.length) logger.error('Não fecharam direito', failed);
 }
 
+/** Janela do Windows para escolher a pasta do backup. Devolve null se cancelar. */
+async function pickFolder() {
+  const { filePaths } = await dialog.showOpenDialog(mainWindow, {
+    title: 'Pasta do backup', properties: ['openDirectory', 'createDirectory'],
+  });
+  return filePaths[0] ?? null;
+}
+
 function createWindow(url) {
   mainWindow = new BrowserWindow({
     width: 1320,
@@ -61,6 +69,7 @@ async function start() {
     // Porta 0 = qualquer uma livre: não briga com outros programas.
     ...loadConfig({ DATA_DIR: path.join(dataRoot, 'dados'), PORT: '0' }),
     logPath: path.join(dataRoot, 'logs', 'app.log'),
+    pickFolder,
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
   await createWindow(backend.url);

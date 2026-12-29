@@ -70,6 +70,12 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `POST /browsers/close-all` | fecha todos |
 | `GET /engine` | situação do navegador extra e andamento do download |
 | `POST /engine/download` | começa a baixar o navegador extra |
+| `GET /backup` | pasta, último backup, andamento e restaurações que dá para desfazer |
+| `PUT /backup/settings` | altera `destination`, `keep` (1 a 100) e `automatic` |
+| `POST /backup/run` | começa um backup; o andamento sai em `GET /backup` |
+| `GET /backup/list` e `GET /backup/list/:id` | backups guardados e os perfis de cada um |
+| `POST /backup/list/:id/restore` | devolve um perfil (`profile_id`) ou todos; quem ainda existe só é trocado com `{ "overwrite": true }` |
+| `POST /backup/undo/:id` | desfaz uma restauração |
 | `GET /secrets` | quantos proxies ainda estão sem criptografia e quais cópias antigas têm senhas |
 | `POST /secrets/delete-old-copies` | apaga as cópias antigas listadas em `names` |
 | `GET /proxies` e `GET /proxies/:id` | proxies com perfis, último teste e alertas, sem os segredos |
@@ -147,6 +153,19 @@ tabela (`src/core/region.js`) usa `en-US`.
 Com `viewport` fixo, a janela fica maior que a tela informada aos sites. Prefira `null`.
 O programa não disfarça user-agent, placa de vídeo nem plataforma: os sites veem os valores do navegador.
 Exportações antigas continuam valendo: os campos que não existem mais são ignorados.
+
+## Backup
+
+Na tela **Backup**. Guarda os perfis com os logins, os proxies e as chaves, sozinho uma vez por dia com o programa ligado,
+e mantém os 7 últimos. Só o que mudou ocupa espaço novo (em disco NTFS).
+
+- **Pasta:** enquanto nenhuma for escolhida, `Backup do Gerenciador de Perfis`, na sua pasta de usuário. Ela fica no mesmo
+  disco: escolha um HD externo para se proteger de um disco que quebrar.
+- **Os logins só voltam neste PC, com o mesmo usuário do Windows.** Em outro PC, ou depois de formatar, voltam os perfis,
+  mas é preciso entrar de novo nos sites e digitar a senha dos proxies.
+- **Um perfil aberto na hora fica de fora** e continua valendo a cópia anterior dele. A tela mostra quais foram.
+- **Restaurar guarda o que havia por 7 dias**, para desfazer.
+- **Não compartilhe a pasta do backup:** ela contém os seus logins.
 
 ## Atualização do banco
 

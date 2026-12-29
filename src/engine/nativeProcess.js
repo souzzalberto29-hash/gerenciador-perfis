@@ -17,7 +17,7 @@ export const CLOSE_TIMEOUT_MS = 60000;
 const hasExited = (child) => child.exitCode !== null || child.signalCode !== null;
 
 /** O navegador mantém este arquivo aberto, negando escrita a outros, enquanto usa a pasta do perfil. */
-async function isLocked(userDataDir) {
+export async function isLocked(userDataDir) {
   try {
     await (await fs.open(path.join(userDataDir, 'lockfile'), 'r+')).close();
     return false;

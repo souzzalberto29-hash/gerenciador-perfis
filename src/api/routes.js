@@ -6,7 +6,7 @@ import { maskProxy } from '../utils/proxy.js';
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ profileManager, browserLauncher, proxyService, engines }) {
+export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, engines }) {
   const router = Router();
   // Nenhuma resposta traz a senha do proxy. Devolver o texto escondido num PUT mantém a senha.
   const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
@@ -46,6 +46,7 @@ export function createRoutes({ profileManager, browserLauncher, proxyService, en
 
   // Proxy e fingerprint alterados com o navegador aberto valem na próxima abertura.
   router.put('/profiles/:id', (req, res) => {
+    backupService.assertNotRestoring(req.params.id);
     const engine = req.body?.engine;
     if (engine !== undefined && browserLauncher.isOpen(req.params.id) && engine !== profileManager.getProfileById(req.params.id).engine) {
       throw new ConflictError('Feche o perfil antes de trocar o navegador dele', 'PROFILE_OPEN');
@@ -56,6 +57,7 @@ export function createRoutes({ profileManager, browserLauncher, proxyService, en
   // Vai para a lixeira. Apagar de vez é em DELETE /trash/:id.
   router.delete('/profiles/:id', (req, res) => {
     const { id } = req.params;
+    backupService.assertNotRestoring(id);
     if (browserLauncher.isOpen(id)) {
       throw new ConflictError('Feche o navegador deste perfil antes de apagar', 'PROFILE_OPEN');
     }
@@ -67,10 +69,12 @@ export function createRoutes({ profileManager, browserLauncher, proxyService, en
   });
 
   router.post('/trash/:id/restore', (req, res) => {
+    backupService.assertNotRestoring(req.params.id);
     res.json(withStatus(profileManager.restoreProfile(req.params.id)));
   });
 
   router.delete('/trash/:id', async (req, res) => {
+    backupService.assertNotRestoring(req.params.id);
     res.json(await profileManager.deleteProfile(req.params.id));
   });
 
