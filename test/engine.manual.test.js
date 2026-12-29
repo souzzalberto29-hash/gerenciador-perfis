@@ -30,7 +30,7 @@ async function tempDir(t) {
   return dir;
 }
 
-const profileIn = (dir) => ({ id: 'perfil-teste', name: 'T', userDataDir: dir, fingerprint_config: buildFingerprint() });
+const profileIn = (dir) => ({ id: 'perfil-teste', seed: 1001, name: 'T', userDataDir: dir, fingerprint_config: buildFingerprint() });
 
 /** Abre o laboratório, espera a medição e fecha logo em seguida. */
 async function visit(engine, dir, { port, proxy } = {}) {

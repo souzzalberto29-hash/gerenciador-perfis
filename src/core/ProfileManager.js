@@ -3,6 +3,7 @@ import path from 'node:path';
 import { v4 as uuidv4 } from 'uuid';
 import { NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { randomSeed, seedFromExport } from '../engine/seed.js';
 import { ProxyStore } from '../proxy/ProxyStore.js';
 import { maskProxy, parseProxy } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
@@ -67,14 +68,15 @@ export class ProfileManager {
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, created_at, updated_at)
+          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, seed, created_at, updated_at)
         VALUES
           (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
-           @fingerprint_config, @tags, @group_name, @notes, @created_at, @updated_at)
+           @fingerprint_config, @tags, @group_name, @notes, @seed, @created_at, @updated_at)
       `),
       all: db.prepare(`${SELECT} WHERE deleted_at IS NULL ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
       count: db.prepare('SELECT COUNT(*) FROM profiles WHERE deleted_at IS NULL').pluck(),
       byId: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NULL`),
+      seedInUse: db.prepare('SELECT 1 FROM profiles WHERE seed = ?').pluck(), // conta também a lixeira
       update: db.prepare(`
         UPDATE profiles
         SET name = @name, proxy_id = @proxy_id, fingerprint_config = @fingerprint_config,
@@ -92,11 +94,12 @@ export class ProfileManager {
   /**
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
-   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string }} options
+   * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string, seed?: number }} options
    *   proxy_id usa um proxy já cadastrado, no lugar do texto
+   *   seed é a identidade desejada; se outro perfil já a usa, ou se faltar, sorteia uma livre
    */
   async createProfile(name, proxy = null, options = {}) {
-    const { proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '' } = options;
+    const { proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', seed } = options;
     const id = uuidv4();
     const now = new Date().toISOString();
     const row = {
@@ -116,7 +119,8 @@ export class ProfileManager {
     const folder = this.#resolveFolder(row.userDataDir);
     await fs.mkdir(folder, { recursive: true });
     try {
-      this.#db.transaction(() => this.#statements.insert.run({ ...row, proxy_id: findProxyId() }))();
+      // A semente é escolhida junto com a gravação: duas importações ao mesmo tempo não a repetem.
+      this.#db.transaction(() => this.#statements.insert.run({ ...row, seed: this.#freeSeed(seed), proxy_id: findProxyId() }))();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
       throw error;
@@ -146,7 +150,11 @@ export class ProfileManager {
    */
   updateProfile(id, data) {
     const current = this.getProfileById(id);
-    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes } = data ?? {};
+    const { name, proxy, proxy_id, fingerprint_config, tags, group_name, notes, seed } = data ?? {};
+    // Igual à atual pode: é quem leu o perfil e devolveu tudo.
+    if (seed !== undefined && seed !== current.seed) {
+      throw new ValidationError('seed não pode ser alterada: ela é a identidade do perfil, e trocá-la faria os sites verem outra pessoa');
+    }
     if ([name, proxy, proxy_id, fingerprint_config, tags, group_name, notes].every((value) => value === undefined)) {
       throw new ValidationError('Envie ao menos um campo: name, proxy, proxy_id, fingerprint_config, tags, group_name ou notes');
     }
@@ -239,12 +247,24 @@ export class ProfileManager {
   /**
    * Cria um perfil novo a partir do JSON do exportProfile (texto ou objeto).
    * O novo perfil recebe id, pasta e datas próprios; os do JSON são ignorados.
+   * A semente do JSON é mantida, salvo se um perfil daqui já a usa. `warnings` explica quando a identidade mudou.
    */
   async importProfile(jsonData) {
-    const { name, proxy, fingerprint_config, tags, group_name, notes } = readImportData(jsonData);
-    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes });
-    logger.info('Perfil importado', { id: profile.id });
-    return profile;
+    const data = readImportData(jsonData);
+    const { name, proxy, fingerprint_config, tags, group_name, notes } = data;
+    const seed = seedFromExport(data);
+    const profile = await this.createProfile(name, proxy, { fingerprint_config, tags, group_name, notes, seed });
+    const warnings = [];
+    if (seed === undefined) warnings.push('O arquivo não traz a semente nem o id do perfil: ele recebeu uma identidade nova.');
+    else if (profile.seed !== seed) warnings.push('Já existe aqui um perfil com esta identidade, talvez na lixeira: a cópia recebeu uma identidade nova.');
+    logger.info('Perfil importado', { id: profile.id, newIdentity: warnings.length > 0 });
+    return { ...profile, warnings };
+  }
+
+  /** A semente pedida, se estiver livre; senão, uma sorteada. */
+  #freeSeed(wanted) {
+    const inUse = (seed) => this.#statements.seedInUse.get(seed) !== undefined;
+    return wanted === undefined || inUse(wanted) ? randomSeed(inUse) : wanted;
   }
 
   #getTrashed(id) {

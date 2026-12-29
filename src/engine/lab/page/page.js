@@ -29,6 +29,60 @@ function fonts() {
   return list.filter((name) => bases.some((base) => width(`"${name}", ${base}`) !== width(base)));
 }
 
+/**
+ * ClientRects de caixas com posição e tamanho escolhidos aqui. Quartos de pixel são exatos em
+ * qualquer zoom comum: todo valor lido diferente é alteração que um site consegue provar.
+ */
+function rects() {
+  const known = [[10, 10, 100, 50], [20.5, 30.25, 200.5, 40.75], [300, 200, 1000, 500]];
+  const holder = document.createElement('div');
+  holder.style.cssText = 'position:absolute;left:0;top:0;width:3000px;visibility:hidden';
+  document.body.append(holder);
+  const build = {
+    fixed: ([x, y, w, h]) => `position:fixed;left:${x}px;top:${y}px;width:${w}px;height:${h}px`,
+    absolute: ([x, y, w, h]) => `position:absolute;left:${x}px;top:${y}px;width:${w}px;height:${h}px`,
+    // No fluxo normal: a altura negativa embaixo devolve a caixa seguinte ao topo.
+    normal: ([x, y, w, h]) => `margin:0 0 ${-(y + h)}px ${x}px;padding-top:${y}px;width:${w}px;height:${h}px`,
+  };
+  const result = {};
+  for (const [position, css] of Object.entries(build)) {
+    const boxes = known.map((box) => {
+      const el = document.createElement('div');
+      el.style.cssText = css(box);
+      holder.append(el);
+      return el;
+    });
+    // Na posição normal o espaço de cima faz parte da caixa.
+    const expected = position === 'normal' ? known.map(([x, y, w, h]) => [x, 0, w, y + h]) : known;
+    const read = (how) => boxes.map(how).map((r) => [r.x, r.y, r.width, r.height]);
+    const values = read((el) => el.getBoundingClientRect());
+    const list = read((el) => el.getClientRects()[0]);
+    const again = read((el) => el.getBoundingClientRect());
+    const tampered = (data) => data.flat().filter((v, i) => v !== expected.flat()[i]).length;
+    result[position] = {
+      values, tampered: tampered(values), tamperedList: tampered(list), stable: JSON.stringify(values) === JSON.stringify(again),
+    };
+    boxes.forEach((el) => el.remove());
+  }
+  holder.remove();
+  return result;
+}
+
+/** A largura do mesmo texto pelo canvas e pela página: num navegador comum, quase iguais. */
+function textWidths() {
+  const text = 'Perfil ação 123 WiWi';
+  const font = '17px Arial';
+  const span = document.createElement('span');
+  span.style.cssText = `position:absolute;white-space:pre;font:${font}`;
+  span.textContent = text;
+  document.body.append(span);
+  const page = span.getBoundingClientRect().width;
+  span.remove();
+  const ctx = document.createElement('canvas').getContext('2d');
+  ctx.font = font;
+  return { canvas: ctx.measureText(text).width, page };
+}
+
 /** Getters e funções trocados por JavaScript deixam de se declarar "[native code]". */
 function patchedNatives() {
   const text = Function.prototype.toString;
@@ -130,6 +184,8 @@ async function main() {
       audioTampered: audioTampered(),
       audioRate: new OfflineAudioContext(1, 5000, 44100).sampleRate,
       rect: [rect.x, rect.y, rect.width, rect.height],
+      rects: rects(),
+      textWidths: textWidths(),
       patched: patchedNatives(),
       h264: video.canPlayType('video/mp4; codecs="avc1.42E01E"'),
       widevine: await limit(drm('com.widevine.alpha')),

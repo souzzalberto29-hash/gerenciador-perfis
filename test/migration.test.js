@@ -6,6 +6,7 @@ import test, { after } from 'node:test';
 import Database from 'better-sqlite3';
 import { openDatabase } from '../src/db/database.js';
 import { MIGRATIONS } from '../src/db/migrations/index.js';
+import { seedFromProfileId } from '../src/engine/seed.js';
 import { ProxyStore } from '../src/proxy/ProxyStore.js';
 import { startTestBackend } from './helpers.js';
 
@@ -48,8 +49,9 @@ test('banco da versão 1.0.0 migra sem perder nada, com cópia antes', async (t)
 
   const store = new ProxyStore(db);
   const migrated = db.prepare('SELECT * FROM profiles').all()
-    .map(({ proxy_id: id, number, group_name: group, last_opened_at: opened, deleted_at: deleted, ...row }) => {
+    .map(({ proxy_id: id, number, group_name: group, last_opened_at: opened, deleted_at: deleted, seed, ...row }) => {
       assert.deepEqual([group, opened, deleted], ['', null, null]);
+      assert.equal(seed, seedFromProfileId(row.id));
       assert.equal(row.id, `id${number - 1}`); // numerados na ordem de criação
       return { ...row, proxy: id && store.getText(id) };
     });
