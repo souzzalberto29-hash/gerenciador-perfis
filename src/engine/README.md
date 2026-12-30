@@ -64,7 +64,7 @@ isso é lido a cada abertura (`pc.js`). Com um número que não existe, o navega
 | Chrome real | 50 de 50 | |
 
 As três que faltam são o WebGPU incompleto do motor, o Widevine e as vozes do Google. Com uma marca só no PC, a opção não é usada.
-Falta medir com a preferência do próprio Windows ("Alto desempenho" para o `chrome.exe`): aqui ela foi imitada pela opção do Chromium.
+Medido também com o "Alto desempenho" do próprio Windows ligado para o `chrome.exe` (30/12/2026): sem a opção, o motor foi para a NVIDIA (4095 e 32/32); com ela, o perfil Intel ficou na Intel (4096 e 8/16). "Economia de energia" do Windows não foi medida.
 
 `gpuCheck.js` confere o resultado uma vez por PC e versão do motor, sem janela, depois que um perfil abre. Guarda em
 `engines/placas.json`. Placa diferente da declarada vira um aviso no registro; o perfil não é bloqueado.
