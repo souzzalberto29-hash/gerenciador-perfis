@@ -36,6 +36,11 @@ export function createProxyRoutes({ proxyStore, proxyService }) {
     res.json(await proxyService.test(req.params.id));
   });
 
+  // POST, e não GET: só assim o pedido de outro site chega com a origem e é recusado.
+  router.post('/proxies/:id/copy', (req, res) => {
+    res.json(proxyService.copy(req.params.id));
+  });
+
   router.post('/proxies/:id/rotate', async (req, res) => {
     res.json(await proxyService.rotate(req.params.id));
   });

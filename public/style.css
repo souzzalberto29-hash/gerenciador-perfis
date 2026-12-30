@@ -164,3 +164,6 @@ dialog.wide > .actions { margin-top: 14px; }
   h1, nav button { justify-content: center; padding-inline: 0; }
   main { margin: 8px; }
 }
+
+/* "Copiado" é mais curto: sem isto, os botões vizinhos andariam para baixo do mouse. */
+[data-action="copy"] { min-width: 112px; }

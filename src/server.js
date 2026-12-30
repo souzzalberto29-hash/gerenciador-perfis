@@ -39,7 +39,7 @@ async function createBackend(config) {
   });
   const proxyService = new ProxyService({
     store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
-    language: config.defaultLanguage,
+    language: config.defaultLanguage, copyText: config.copyText,
   });
   const purchases = new PurchaseService({ db, proxyStore, profileManager, shop: config.shop });
   const backupService = new BackupService({

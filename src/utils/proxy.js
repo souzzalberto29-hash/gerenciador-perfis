@@ -31,6 +31,15 @@ export function formatProxy({ type, host, port, username, password }) {
   return `${prefix}${host}:${port}${credentials}`;
 }
 
+/**
+ * O texto para colar em outro programa: "tipo://usuario:senha@ip:porta". Diz sempre o tipo, porque
+ * sem ele SOCKS5 seria lido como HTTP. O Ads Organize e a nossa importação entendem este formato.
+ */
+export function formatProxyUrl({ type, host, port, username, password }) {
+  const credentials = username ? `${encodeURIComponent(username)}:${encodeURIComponent(password)}@` : '';
+  return `${type}://${credentials}${host}:${port}`;
+}
+
 /** O mesmo texto, com a senha escondida. */
 export function maskProxy(proxy) {
   if (!proxy) return null;

@@ -12,6 +12,9 @@ let proxies = [];
 let lastSnapshot = '';
 let editing = null;
 let testingAll = false;
+/** id do proxy que acabou de ser copiado: o botão dele avisa por alguns segundos */
+let copied = null;
+let copiedTimer;
 /** Cópias do banco com senhas em texto puro, como a tela mostrou por último. */
 let oldCopies = [];
 /** id -> texto mostrado enquanto o pedido não termina */
@@ -70,6 +73,7 @@ function row(proxy) {
       button('Testar', 'test', { disabled, className: 'primary' }),
       ...(proxy.has_rotation_url ? [button('Girar IP', 'rotate', { disabled })] : []),
       ...(active ? [button('Renovar', 'renew')] : []), // quem responde é o purchases.js
+      button(copied === proxy.id ? 'Copiado' : 'Copiar proxy', 'copy'),
       button('Perfis', 'users'),
       button('Editar', 'edit', { disabled }),
       button('Apagar', 'delete', { disabled: disabled || proxy.profiles.length > 0 || active, className: 'danger' }),
@@ -141,6 +145,14 @@ async function runOnProxy(id, label, action) {
 }
 
 const test = (id) => runOnProxy(id, 'Testando...', () => api('POST', `/proxies/${id}/test`));
+
+async function copy(id) {
+  if (!(await run(() => api('POST', `/proxies/${id}/copy`)))) return;
+  copied = id;
+  render();
+  clearTimeout(copiedTimer);
+  copiedTimer = setTimeout(() => { copied = null; render(); }, 3000);
+}
 
 /** Testa o que está na lista. Para sozinho se o serviço de consulta falhar. */
 async function testAll() {
@@ -243,6 +255,7 @@ $('proxy-rows').addEventListener('click', (event) => {
   const { id } = event.target.closest('tr').dataset;
   const proxy = proxies.find((p) => p.id === id);
   if (action === 'test') test(id);
+  else if (action === 'copy') copy(id);
   else if (action === 'rotate') runOnProxy(id, 'Girando o IP...', () => api('POST', `/proxies/${id}/rotate`));
   else if (action === 'edit') openProxyEditor(proxy);
   else if (action === 'users') run(() => openUsers(proxy));

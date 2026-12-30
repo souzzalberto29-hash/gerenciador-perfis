@@ -85,6 +85,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `DELETE /proxies/:id` | apaga (não pode estar em uso) |
 | `POST /proxies/import` | cadastra a lista em `text`, um por linha (`default_type` e `tags` opcionais) |
 | `POST /proxies/:id/test` | descobre IP de saída, país, fuso e latência |
+| `POST /proxies/:id/copy` | copia o proxy inteiro para a área de transferência, sem devolver a senha (só no aplicativo) |
 | `POST /proxies/:id/rotate` | pede IP novo pelo link do fornecedor (perfis precisam estar fechados) |
 | `GET /purchases` | se a compra está ligada e as compras em andamento |
 | `GET /purchases/catalog` | tipos, preços e países à venda |

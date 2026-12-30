@@ -52,7 +52,7 @@ test('sem login, só respondem a saúde, a tela e a conta', async (t) => {
   for (const [method, route] of [
     ['GET', '/profiles'], ['POST', '/profiles'], ['GET', '/profiles/x'], ['PUT', '/profiles/x'], ['DELETE', '/profiles/x'],
     ['POST', '/profiles/x/open'], ['POST', '/profiles/x/close'], ['POST', '/PROFILES/x/open/'], ['GET', '/trash'], ['POST', '/trash/x/restore'],
-    ['GET', '/proxies'], ['POST', '/proxies'], ['POST', '/proxies/import'], ['POST', '/proxies/x/test'],
+    ['GET', '/proxies'], ['POST', '/proxies'], ['POST', '/proxies/import'], ['POST', '/proxies/x/test'], ['POST', '/proxies/x/copy'],
     ['GET', '/status'], ['GET', '/engine'], ['GET', '/secrets'], ['POST', '/browsers/close-all'], ['GET', '/nao-existe'],
     ['GET', '/backup'], ['PUT', '/backup/settings'], ['POST', '/backup/run'], ['GET', '/backup/list'], ['POST', '/backup/list/x/restore'], ['POST', '/backup/undo/x'],
   ]) {

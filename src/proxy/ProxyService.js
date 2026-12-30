@@ -1,6 +1,7 @@
 import { needsProxyRegion, resolveRegion } from '../core/region.js';
-import { AppError, ConflictError, ValidationError } from '../utils/errors.js';
+import { AppError, ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
+import { formatProxyUrl } from '../utils/proxy.js';
 import { needsTest } from './freshness.js';
 import { DEFAULT_LOOKUP_URL, IpLookupError, lookupExitIp, ProxyTestError } from './ipLookup.js';
 
@@ -19,6 +20,7 @@ export class ProxyService {
   #lookupUrl;
   #timeoutMs;
   #language;
+  #copyText;
   /** id do proxy -> { state: 'testing' | 'rotating', work: promessa do que está em andamento } */
   #busy = new Map();
   /** ids dos perfis esperando o teste do proxy para abrir */
@@ -30,12 +32,13 @@ export class ProxyService {
   #stop = new AbortController();
   #pending = new Set();
 
-  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, timeoutMs = TIMEOUT_MS, language }) {
+  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, timeoutMs = TIMEOUT_MS, language, copyText = null }) {
     this.#store = store;
     this.#launcher = browserLauncher;
     this.#lookupUrl = lookupUrl;
     this.#timeoutMs = timeoutMs;
     this.#language = language;
+    this.#copyText = copyText;
   }
 
   /** Lança se o proxy estiver sendo testado ou girado. */
@@ -108,6 +111,15 @@ export class ProxyService {
   #beforeOpen(profile) {
     if (this.#busy.get(profile.proxy_id)?.state === 'rotating') this.assertIdle(profile.proxy_id);
     this.#openedWith.set(profile.id, profile.proxy_id);
+  }
+
+  /** Copia o proxy inteiro, com a senha, direto daqui: ela não passa pela API nem pela tela. */
+  copy(id) {
+    const connection = this.#store.getConnection(id);
+    if (!this.#copyText) throw new NotFoundError('Copiar o proxy só funciona no aplicativo');
+    this.#copyText(formatProxyUrl(connection));
+    logger.info('Proxy copiado', { id });
+    return { id };
   }
 
   /** Testa e devolve o proxy com o resultado. Poucos por vez: os demais esperam. */

@@ -13,7 +13,8 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   await once(provider, 'listening');
   t.after(() => { provider.closeAllConnections(); provider.close(); });
 
-  const { url, profileManager, proxyStore } = await startTestBackend(t, { ipLookupUrl: FAKE_LOOKUP, proxyTimeoutMs: 3000 });
+  const copies = [];
+  const { url, profileManager, proxyStore } = await startTestBackend(t, { ipLookupUrl: FAKE_LOOKUP, proxyTimeoutMs: 3000, copyText: (text) => copies.push(text) });
   const evil = '<img src=x onerror=alert(1)>';
   await profileManager.createProfile(evil);
   await profileManager.createProfile('Loja');
@@ -48,6 +49,12 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   await row.getByText('Funciona,').waitFor();
   await row.getByText('BR, America/Sao_Paulo').waitFor();
   await page.getByText('O proxy recusou a conexão').waitFor();
+
+  await click('Copiar proxy', row);
+  await row.getByRole('button', { name: 'Copiado', exact: true }).waitFor();
+  assert.deepEqual(copies, [`http://maria:segredo@127.0.0.1:${fake.port}`]);
+  await shot('proxies-copiado');
+  await row.getByRole('button', { name: 'Copiar proxy', exact: true }).waitFor(); // o aviso some sozinho
 
   await click('Perfis', row);
   await page.getByLabel(evil).check();

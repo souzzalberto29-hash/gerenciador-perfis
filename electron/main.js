@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, dialog, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, shell } from 'electron';
 import { loadConfig } from '../src/config.js';
 import { logger } from '../src/utils/logger.js';
 import { startUpdater } from './updater.js';
@@ -89,6 +89,7 @@ async function start() {
     ...config,
     logPath: path.join(dataRoot, 'logs', 'app.log'),
     pickFolder,
+    copyText: (text) => clipboard.writeText(text),
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
   await createWindow(backend.url, config.account?.url);

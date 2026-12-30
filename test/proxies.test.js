@@ -37,11 +37,40 @@ test('cadastro: criar, alterar, apagar e recusar', async (t) => {
     assert.equal((await api('POST', '/proxies', bad)).status, 400, JSON.stringify(bad));
   }
   assert.equal((await api('PUT', `/proxies/${id}`, {})).status, 400);
-  for (const [method, route] of [['GET', ''], ['PUT', ''], ['DELETE', ''], ['POST', '/test'], ['POST', '/rotate']]) {
+  for (const [method, route] of [['GET', ''], ['PUT', ''], ['DELETE', ''], ['POST', '/test'], ['POST', '/copy'], ['POST', '/rotate']]) {
     assert.equal((await api(method, `/proxies/nada${route}`, method === 'PUT' ? { name: 'x' } : undefined)).status, 404, method + route);
   }
   assert.deepEqual((await api('DELETE', `/proxies/${id}`)).body, { id });
   assert.deepEqual((await api('GET', '/proxies')).body, []);
+});
+
+test('copiar: o texto vai inteiro para a área de transferência e a senha não passa pela API', async (t) => {
+  const copies = [];
+  const { api, dir } = await startBackend(t, { copyText: (text) => copies.push(text) });
+  const add = async (body) => (await api('POST', '/proxies', body)).body.id;
+  const socks = await add({ type: 'socks5', host: '1.2.3.4', port: 50101, username: 'maria', password: 's@g:r/do%' });
+  const http = await add({ proxy: '5.6.7.8:80' });
+
+  const { status, body } = await api('POST', `/proxies/${socks}/copy`);
+  assert.deepEqual([status, body], [200, { id: socks }]);
+  await api('POST', `/proxies/${http}/copy`);
+  assert.deepEqual(copies, ['socks5://maria:s%40g%3Ar%2Fdo%25@1.2.3.4:50101', 'http://5.6.7.8:80']);
+  // Colado aqui de volta, é o mesmo proxy.
+  assert.deepEqual(parseProxyLine(copies[0]), { type: 'socks5', host: '1.2.3.4', port: 50101, username: 'maria', password: 's@g:r/do%' });
+  assert.equal((await api('POST', '/proxies', { proxy: copies[0] })).body.error.code, 'PROXY_DUPLICATE');
+
+  const foreign = await api('POST', `/proxies/${socks}/copy`, undefined, { origin: 'https://mau.com' });
+  assert.deepEqual([foreign.status, copies.length], [403, 2]);
+  const log = fs.readFileSync(path.join(dir, 'app.log'), 'utf8');
+  assert.ok(log.includes('Proxy copiado') && !log.includes('s%40g') && !log.includes('s@g'));
+});
+
+test('copiar fora do aplicativo avisa em vez de fingir que copiou', async (t) => {
+  const { api } = await startBackend(t);
+  const { id } = (await api('POST', '/proxies', { proxy: '1.2.3.4:80:maria:segredo' })).body;
+  const { status, body } = await api('POST', `/proxies/${id}/copy`);
+  assert.equal(status, 404);
+  assert.ok(!JSON.stringify(body).includes('segredo'));
 });
 
 test('perfis: o campo proxy continua valendo e proxy_id é a alternativa', async (t) => {
