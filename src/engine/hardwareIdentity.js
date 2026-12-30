@@ -102,6 +102,7 @@ export function resolveIdentity(profile, pc, choice) {
 
 /** O mesmo, lendo este PC. Só o Clearcote tem identidade; nos outros navegadores não faz nada. */
 export async function prepareIdentity(profile, choice, read = readPc) {
-  if (profile.engine !== FINGERPRINT_ENGINE) return { identity: null, save: null };
-  return resolveIdentity(profile, await read(), choice);
+  if (profile.engine !== FINGERPRINT_ENGINE) return { identity: null, save: null, pc: null };
+  const pc = await read();
+  return { ...resolveIdentity(profile, pc, choice), pc };
 }

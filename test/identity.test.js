@@ -53,7 +53,7 @@ const raw = (extra) => ({
 });
 
 test('leitura do PC: placa integrada primeiro, escala, monitores e barra de tarefas', () => {
-  assert.deepEqual(describePc(raw()), LAPTOP);
+  assert.deepEqual(describePc(raw()), { ...LAPTOP, adapters: {} });
   // Placa sem tela ligada não desenha.
   const cards = [{ id: 'PCI\\VEN_8086&DEV_A780', width: null, height: null }, { id: 'PCI\\VEN_10DE&DEV_2503', width: 1920, height: 1080 }];
   assert.equal(describePc(raw({ cards })).maker, 'nvidia');
@@ -66,6 +66,28 @@ test('leitura do PC: placa integrada primeiro, escala, monitores e barra de tare
   const screens = [{ primary: true, width: 1536, height: 864, free: 864 }, { width: 2560, height: 1440, free: 1392 }, { width: 1080, height: 1920, free: 1872 }];
   assert.deepEqual([describePc(raw({ screens })).screen, describePc(raw({ screens })).taskbar], [{ width: 2560, height: 1440 }, 48]);
   assert.throws(() => describePc(raw({ screens: [] })), /nenhuma tela/);
+});
+
+test('placa declarada: com marcas diferentes, o navegador recebe o número da certa', async () => {
+  const intel = { vendor: '8086', device: '9A60', luid: '71260' };
+  const nvidia = { vendor: '10DE', device: '25A2', luid: String((3n << 32n) + 72365n) };
+  const basic = { vendor: '1414', device: '008C', luid: '72219' };
+  const { adapters } = describePc(raw({ adapters: [basic, nvidia, intel] }));
+  assert.deepEqual(adapters, { intel: '0,71260', nvidia: '3,72365' });
+  // Uma marca só: nada muda em relação ao que sempre foi.
+  assert.deepEqual(describePc(raw({ adapters: [basic, nvidia, { ...nvidia, luid: '5' }] })).adapters, {});
+  // Duas da mesma marca: a que tem tela ligada.
+  const second = { ...nvidia, device: '2503', luid: '9' };
+  assert.equal(describePc(raw({ adapters: [second, nvidia, intel] })).adapters.nvidia, '3,72365');
+
+  const flag = async (profile, pc) => (await clearcoteArgs(profile, { pc })).filter((arg) => arg.startsWith('--use-adapter-luid'));
+  const profile = { id: 'x', seed: 42, fingerprint_config: buildFingerprint() };
+  assert.deepEqual(await flag(profile, { ...LAPTOP, adapters }), ['--use-adapter-luid=0,71260']);
+  // Vale a marca do perfil, e não a que este PC teria.
+  assert.deepEqual(await flag({ ...profile, identity: identityFor(42, DESKTOP) }, { ...LAPTOP, adapters }), ['--use-adapter-luid=3,72365']);
+  assert.deepEqual(await flag({ ...profile, identity: identityFor(42, AMD) }, { ...LAPTOP, adapters }), []);
+  assert.deepEqual(await flag(profile, { ...LAPTOP, maker: null, adapters }), []);
+  assert.deepEqual(await flag(profile, LAPTOP), []);
 });
 
 test('leitura do PC de verdade, dividida entre aberturas seguidas', { skip: process.platform !== 'win32' }, async () => {

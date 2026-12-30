@@ -2,6 +2,7 @@ import os from 'node:os';
 import { Router } from 'express';
 import { parseChoice, prepareIdentity } from '../engine/hardwareIdentity.js';
 import { ConflictError } from '../utils/errors.js';
+import { logger } from '../utils/logger.js';
 import { maskProxy } from '../utils/proxy.js';
 
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
@@ -84,13 +85,14 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
     const choice = parseChoice(req.body?.identity);
     const current = profileManager.getProfileById(req.params.id);
     await engines.get(current.engine);
-    const { identity, save } = await prepareIdentity(current, choice, readPc);
+    const { identity, save, pc } = await prepareIdentity(current, choice, readPc);
     // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
     const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
     const opened = await browserLauncher.open(identity ? { ...profile, identity } : profile);
     profileManager.recordOpened(profile.id, opened.engineVersion);
     if (save) profileManager.saveIdentity(profile.id, save);
     res.json(opened);
+    if (identity?.gpu) engines.checkGpu(identity.gpu.maker, pc).catch((error) => logger.warn('Não foi possível medir a placa de vídeo', { reason: error.message }));
   });
 
   router.post('/profiles/:id/close', async (req, res) => {

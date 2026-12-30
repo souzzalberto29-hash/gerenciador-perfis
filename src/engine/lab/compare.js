@@ -25,6 +25,18 @@ function gpuMaker(text) {
   return /radeon/i.test(text ?? '') ? 'amd' : null;
 }
 
+/**
+ * O que a placa mostra diga o navegador o que disser. Intel (gen-12lp) e NVIDIA foram medidas. Na AMD, 32 é o
+ * menor grupo da RDNA segundo a AMD, não medido aqui; a Vega usa 64 e deve reprovar, porque declaramos rdna-2.
+ */
+const REAL_LIMITS = {
+  intel: { subgroups: [8, 16], uniforms: 4096 },
+  nvidia: { subgroups: [32, 32], uniforms: 4095 },
+  amd: { subgroups: [32], uniforms: 4096 },
+};
+/** Recursos que o Chrome mostrou na Intel e na NVIDIA. */
+const CHROME_WEBGPU = ['shader-f16', 'subgroups'];
+
 /** @returns {{ id: string, ok: boolean, detail: string }[]} */
 export function findContradictions(report, { timezone, language } = {}) {
   const results = [];
@@ -113,6 +125,21 @@ export function findContradictions(report, { timezone, language } = {}) {
   }
   const makers = [gpuMaker(renderer), gpuMaker(page.webgpu?.vendor)];
   check('WebGL e WebGPU citam o mesmo fabricante', !makers[0] || !makers[1] || makers[0] === makers[1], makers.join(' x '));
+
+  const limits = REAL_LIMITS[makers[0]];
+  const { subgroupMinSize: min, subgroupMaxSize: max, features } = page.webgpu ?? {};
+  if (limits && page.webgl.maxVertexUniforms) {
+    check('limites do WebGL são os da marca declarada', page.webgl.maxVertexUniforms === limits.uniforms,
+      `${makers[0]} com ${page.webgl.maxVertexUniforms} vetores, esperado ${limits.uniforms}`);
+  }
+  if (limits && min) {
+    check('subgrupos do WebGPU são os da marca declarada', limits.subgroups.every((size, i) => [min, max][i] === size),
+      `${makers[0]} com ${min}/${max}, esperado ${limits.subgroups.join('/')}`);
+  }
+  if (features) {
+    const missing = CHROME_WEBGPU.filter((name) => !features.includes(name));
+    check('recursos do WebGPU como no Chrome', !missing.length, `faltam ${missing.join(', ')}`);
+  }
 
   const architecture = page.webgpu?.architecture;
   check('geração da placa escrita como no Chrome', !architecture || /^[a-z]+(-\d+[a-z]*)?$/.test(architecture), architecture);

@@ -38,11 +38,16 @@ function profileArg({ threads, memory, screen, gpu }) {
  * Vão todos juntos em --fingerprint-profile porque, passados um a um, a tela não chega às consultas
  * de CSS e o site vê duas telas. O ruído de canvas, áudio e medidas fica desligado: um site consegue
  * provar que ele existe. Medições em README.md, nesta pasta.
+ *
+ * --use-adapter-luid obriga o navegador a desenhar pela placa da marca que o perfil declara, mesmo que o
+ * Windows prefira outra. Com um número que não existe mais, ele volta a escolher sozinho.
  */
 export async function clearcoteArgs(profile, { language, version, pc } = {}) {
   const seed = requireSeed(profile);
   const { locale, timezoneId } = profile.fingerprint_config;
-  const identity = profile.identity ?? identityFor(seed, pc ?? await readPc());
+  const computer = pc ?? await readPc();
+  const identity = profile.identity ?? identityFor(seed, computer);
+  const adapter = computer.adapters?.[identity.gpu?.maker];
   return [
     `--fingerprint=${seed}`,
     '--fingerprint-platform=windows',
@@ -51,6 +56,7 @@ export async function clearcoteArgs(profile, { language, version, pc } = {}) {
     ...(version ? [`--fingerprint-brand-version=${version}`] : []),
     profileArg(identity),
     ...(identity.gpu ? [] : ['--disable-gpu-string-spoof']),
+    ...(adapter ? [`--use-adapter-luid=${adapter}`] : []),
     '--disable-canvas-noise',
     '--disable-fingerprint-noise',
     ...languageArgs(locale ?? language),

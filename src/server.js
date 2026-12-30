@@ -12,17 +12,21 @@ import { PurchaseService } from './proxy/PurchaseService.js';
 import { ProxyStore } from './proxy/ProxyStore.js';
 import { createEngineCatalog } from './engine/catalog.js';
 import { EngineInstaller } from './engine/EngineInstaller.js';
+import { GpuCheck } from './engine/gpuCheck.js';
 import { logger } from './utils/logger.js';
 
 /** Abre o banco e monta a API de uma pasta de dados, sem ligar a porta. */
 async function createBackend(config) {
   // Antes do banco: se o motor for inválido, nada fica aberto para trás.
+  const enginesDir = config.enginesPath ?? path.join(path.dirname(config.dbPath), 'engines');
+  const gpuCheck = new GpuCheck({ file: path.join(enginesDir, 'placas.json') });
   const installer = new EngineInstaller({
-    dir: config.enginesPath ?? path.join(path.dirname(config.dbPath), 'engines'), release: config.engineRelease,
+    dir: enginesDir, release: config.engineRelease,
   });
   const engines = createEngineCatalog({
     configured: config.browserEngine,
     installer,
+    gpuCheck,
     language: config.defaultLanguage,
     headless: config.headless,
     channel: config.browserChannel,
@@ -68,7 +72,7 @@ async function createBackend(config) {
   /** Fecha os navegadores, espera `drain` (os pedidos em andamento) e só então fecha o banco. */
   async function stop(drain) {
     clearInterval(purgeTimer);
-    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), backupService.stop(), purchases.stop()]);
+    const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), gpuCheck.stop(), backupService.stop(), purchases.stop()]);
     await drain?.();
     await Promise.all([purging, updating]);
     db.close();

@@ -1,6 +1,7 @@
 # Clearcote em PCs com AMD e NVIDIA
 
-Análise de 29/12/2026, Clearcote 158.0.8127.107. **Nenhuma melhoria daqui foi implementada.**
+Análise de 29/12/2026, Clearcote 158.0.8127.107. As melhorias 1, 2 e 3 foram feitas em 30/12/2026:
+medidas em `src/engine/README.md`, "O navegador usa a placa declarada". O resto continua como estava.
 
 Cada afirmação diz de onde veio:
 

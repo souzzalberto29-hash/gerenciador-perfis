@@ -1,6 +1,6 @@
 /**
  * A identidade segue a semente, provado no navegador de verdade, e um laboratório inteiro
- * passa nela. As duas únicas regras que falham dependem de peças que só o Google distribui.
+ * passa nela. Três regras falham: duas dependem de peças que só o Google distribui, e a do WebGPU é do motor.
  * Abre janelas, uma por vez:
  *   HEADED=1 MOTOR_PATH=.../chrome.exe node --test test/seed.manual.test.js
  */
@@ -27,7 +27,7 @@ test('identidade: a da tabela, igual ao reabrir e ao importar, diferente na cóp
       session = await engine.launch(profile, { url: lab.url });
       const report = await lab.result();
       const failed = findContradictions(report, { language: 'pt-BR' }).filter((rule) => !rule.ok).map((rule) => rule.id);
-      assert.deepEqual(failed, ['DRM Widevine', 'vozes do Google']);
+      assert.deepEqual(failed, ['recursos do WebGPU como no Chrome', 'DRM Widevine', 'vozes do Google']);
       const { page, only } = report;
       const { availWidth, availHeight, width, height } = only.screen;
       const identity = {

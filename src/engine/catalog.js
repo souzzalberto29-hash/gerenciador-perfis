@@ -8,13 +8,16 @@ import { isOutdated, readEngineVersion, readProgramVersion } from './version.js'
  * Clearcote dispensa o download, e "chromium-manual" fica no lugar do padrão.
  */
 export function createEngineCatalog({
-  configured = {}, installer, language, headless, channel, platform = process.platform, programVersion = readProgramVersion(),
+  configured = {}, installer, gpuCheck, language, headless, channel, platform = process.platform, programVersion = readProgramVersion(),
 }) {
   const replacesDefault = configured.name === 'chromium-manual';
   const standard = createEngine({ ...(replacesDefault ? configured : {}), language, headless, channel });
   const localPath = replacesDefault ? undefined : configured.executablePath;
 
   const available = platform === 'win32' || Boolean(localPath);
+
+  /** O Clearcote para usar agora, ou null se ainda não foi baixado. */
+  const findEngine = async () => (localPath ? { executablePath: localPath, version: configured.version } : installer.installed());
 
   return {
     /**
@@ -29,7 +32,7 @@ export function createEngineCatalog({
 
     async get(name) {
       if (name === DEFAULT_ENGINE) return standard;
-      const found = localPath ? { executablePath: localPath, version: configured.version } : await installer.installed();
+      const found = await findEngine();
       if (!found) {
         if (!available) throw new ConflictError('O navegador deste perfil só funciona no Windows', 'ENGINE_UNSUPPORTED');
         throw new ConflictError(
@@ -38,6 +41,12 @@ export function createEngineCatalog({
         );
       }
       return createEngine({ name, ...found, language });
+    },
+
+    /** Confere em segundo plano se o navegador desenha pela placa declarada. Só mede na primeira vez neste PC. */
+    async checkGpu(maker, { adapters = {} }) {
+      const found = await findEngine();
+      if (gpuCheck && found) await gpuCheck.request({ ...found, maker, adapters });
     },
 
     async status() {

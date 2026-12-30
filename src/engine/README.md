@@ -27,7 +27,8 @@ mudar entre versões e sempre dá a mesma placa. Num notebook Intel são 16 comp
 
 O que um site consegue medir de verdade é lido do PC (`pc.js`) e respeitado:
 
-- **Marca da placa:** desenho e limites são os da placa real, então a marca não muda. Só entram modelos da geração que o
+- **Marca da placa:** desenho e limites são os da placa real, então a marca não muda. Em PC com marcas diferentes, o navegador é
+  obrigado a usar a declarada (ver abaixo). Só entram modelos da geração que o
   motor declara no WebGPU. Marca desconhecida mostra a placa verdadeira.
 - **Escala da tela:** com 125%, uma borda de 1px mede 0,8px, diga o navegador o que disser.
 - **Tamanho da tela:** a declarada nunca é menor que a real, senão uma janela maximizada passaria dela.
@@ -48,6 +49,25 @@ Se ela não combina mais com o PC (outra marca de placa, outra escala, tela maio
 - **Adaptar:** tudo combina, mas os sites veem outro computador. A original é substituída.
 
 Um modelo diferente da mesma marca não gera pergunta: a identidade continua servindo.
+
+### O navegador usa a placa declarada
+
+Medido em 30/12/2026, com Intel UHD e NVIDIA RTX 3050. `--use-adapter-luid=<alto>,<baixo>` escolhe a placa exata, e vale mesmo contra
+`--force_high_performance_gpu`. O número vem do registro (`HKLM\SOFTWARE\Microsoft\DirectX`) e muda quando o Windows religa, por
+isso é lido a cada abertura (`pc.js`). Com um número que não existe, o navegador volta a escolher sozinho.
+
+| Perfil | Antes | Agora |
+|---|---|---|
+| Intel, com o navegador puxado para a NVIDIA | 45 de 50: 4095 vetores, subgrupos 32/32 | **47 de 50**: 4096 e 8/16 |
+| Intel, uso normal | 47 de 50 | 47 de 50, com a mesma imagem WebGL |
+| NVIDIA declarada, neste mesmo PC | 46 de 50: subgrupos 8/16 | **47 de 50**: 32/32 |
+| Chrome real | 50 de 50 | |
+
+As três que faltam são o WebGPU incompleto do motor, o Widevine e as vozes do Google. Com uma marca só no PC, a opção não é usada.
+Falta medir com a preferência do próprio Windows ("Alto desempenho" para o `chrome.exe`): aqui ela foi imitada pela opção do Chromium.
+
+`gpuCheck.js` confere o resultado uma vez por PC e versão do motor, sem janela, depois que um perfil abre. Guarda em
+`engines/placas.json`. Placa diferente da declarada vira um aviso no registro; o perfil não é bloqueado.
 
 ## O que foi preciso contornar
 

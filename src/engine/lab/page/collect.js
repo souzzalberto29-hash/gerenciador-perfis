@@ -79,6 +79,7 @@ async function labWebgl() {
     vendor: gl.getParameter(37445),
     renderer: gl.getParameter(37446),
     maxTexture: gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    maxVertexUniforms: gl.getParameter(gl.MAX_VERTEX_UNIFORM_VECTORS),
     extensions: await labHash((gl.getSupportedExtensions() ?? []).join()),
     image: await labHash(pixels),
     tampered: changed,
@@ -93,8 +94,8 @@ async function labWebgpu() {
   ]);
   if (typeof adapter === 'string') return { vendor: adapter };
   if (!adapter) return null;
-  const { vendor, architecture } = adapter.info ?? {};
-  return { vendor, architecture };
+  const { vendor, architecture, subgroupMinSize, subgroupMaxSize } = adapter.info ?? {};
+  return { vendor, architecture, subgroupMinSize, subgroupMaxSize, features: [...adapter.features].sort() };
 }
 
 /** O que existe tanto em página quanto em Worker. */
