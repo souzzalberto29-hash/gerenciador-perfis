@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import { startTestBackend } from './helpers.js';
 
 test('interface: criar, abrir, fechar, editar, buscar e apagar', async (t) => {
-  const { url, profileManager, proxyStore } = await startTestBackend(t, { browserEngine: { name: 'playwright' } }); // o Clearcote exige download
+  const { url, profileManager, proxyStore, proxyService } = await startTestBackend(t, { browserEngine: { name: 'playwright' } }); // o Clearcote exige download
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
@@ -44,8 +44,9 @@ test('interface: criar, abrir, fechar, editar, buscar e apagar', async (t) => {
   await row.getByText('Loja 1').waitFor();
   assert.equal(profileManager.getAllProfiles()[0].proxy, 'socks5://1.2.3.4:1080:maria:segredo');
 
-  // O endereço é inventado: sem um teste recente guardado, abrir seria recusado.
+  // O endereço é inventado: sem isto, abrir seria recusado.
   proxyStore.recordSuccess(proxyStore.list()[0].id, { ip: '203.0.113.1', country: 'BR', timezone: 'America/Sao_Paulo', latencyMs: 1 });
+  t.mock.method(proxyService, 'test', async (id) => proxyStore.get(id));
   await row.getByRole('button', { name: 'Abrir' }).click();
   await row.getByText('Aberto', { exact: true }).waitFor();
   await page.getByText('1 de 10', { exact: true }).waitFor();

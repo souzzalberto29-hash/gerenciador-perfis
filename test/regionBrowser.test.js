@@ -93,7 +93,7 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
   await rows.nth(2).waitFor();
   const { proxy_id: proxyId } = one;
   proxyStore.recordSuccess(proxyId, { ip: '203.0.113.9', country: 'DE', timezone: 'Europe/Berlin', latencyMs: 1 });
-  proxyStore.recordSuccess(proxyId, { ip: '203.0.113.8', country: 'FR', timezone: 'Europe/Paris', latencyMs: 1 });
+  fake.reply = FRANCE;
 
   await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).click();
   await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).and(page.locator(':enabled')).waitFor();

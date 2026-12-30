@@ -1,8 +1,8 @@
 import { refreshBackup } from './backup.js';
 import { FINGERPRINT, offerDownload } from './engineDownload.js';
 import { engineChange, engineName, fillEngine } from './engineField.js';
-import { loadProxies, proxyName, refreshProxies } from './proxies.js';
-import { refreshPurchases } from './purchases.js';
+import { loadProxies, proxyName, refreshProxies, showProxiesDown } from './proxies.js';
+import { refreshPurchases, renewProxy } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
 
@@ -245,6 +245,7 @@ async function refresh() {
   $('total').textContent = status.profiles.total;
   $('summary').textContent = `${status.profiles.open} de ${status.maxConcurrentBrowsers}`;
   $('memory').textContent = `${Math.round((100 * status.memory.systemUsedMb) / status.memory.systemTotalMb)}%`;
+  showProxiesDown(status.proxies_down);
   $('close-all').disabled = list.every((p) => p.status === 'closed');
   const snapshot = JSON.stringify([list, trashed]);
   if (snapshot === lastSnapshot) return; // nada mudou: não redesenha
@@ -274,6 +275,16 @@ async function runOnProfile(id, action) {
   await run(action);
   busy.delete(id);
   render();
+}
+
+/** Abre o perfil. Se o proxy comprado parou no fim do prazo, oferece renovar ali mesmo. */
+async function openOrRenew(profile, askDownload) {
+  try {
+    await openProfile(profile, askDownload);
+  } catch (error) {
+    if (error.code !== 'PROXY_RENEW' || !confirm(`${profile.name}: ${error.message} Renovar agora, por Pix?`)) throw error;
+    await renewProxy(profile.proxy_id);
+  }
 }
 
 /** Um por vez: abrir vários juntos sobrecarrega o PC. Um erro não impede os outros. */
@@ -386,7 +397,7 @@ $('rows').addEventListener('click', (event) => {
     else selected.delete(id);
     render();
   } else if (action === 'menu') openMenu(target, find(id));
-  else runOnProfile(id, () => (action === 'open' ? openProfile(find(id), offerDownload) : api('POST', `/profiles/${id}/${action}`)));
+  else runOnProfile(id, () => (action === 'open' ? openOrRenew(find(id), offerDownload) : api('POST', `/profiles/${id}/${action}`)));
 });
 
 $('row-menu').addEventListener('click', (event) => {
@@ -416,7 +427,7 @@ $('bulk-open').addEventListener('click', () => {
     declined = !(await offerDownload(profile));
     return !declined;
   };
-  runOnSelected(isClosed, (profile) => openProfile(profile, askDownload));
+  runOnSelected(isClosed, (profile) => openOrRenew(profile, askDownload));
 });
 $('bulk-close').addEventListener('click', () => runOnSelected((p) => p.status === 'open', ({ id }) => api('POST', `/profiles/${id}/close`)));
 $('bulk-delete').addEventListener('click', () => {

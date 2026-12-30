@@ -8,7 +8,7 @@ import { maskProxy } from '../utils/proxy.js';
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, engines, readPc }) {
+export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, proxyWatch, engines, readPc }) {
   const router = Router();
   // Nenhuma resposta traz a senha do proxy. Devolver o texto escondido num PUT mantém a senha.
   const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
@@ -22,6 +22,7 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
     res.json({
       profiles: { total: profileManager.countProfiles(), open: browserLauncher.openCount },
       maxConcurrentBrowsers: browserLauncher.maxOpen,
+      proxies_down: proxyWatch.describe(),
       // Os navegadores rodam em processos separados: aparecem no sistema, não em apiMb.
       memory: {
         apiMb: toMb(process.memoryUsage.rss()),

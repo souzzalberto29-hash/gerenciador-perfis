@@ -2,22 +2,25 @@ import { needsProxyRegion, resolveRegion } from '../core/region.js';
 import { AppError, ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 import { formatProxyUrl } from '../utils/proxy.js';
-import { needsTest } from './freshness.js';
-import { DEFAULT_LOOKUP_URL, IpLookupError, lookupExitIp, ProxyTestError } from './ipLookup.js';
+import { DEFAULT_LOOKUP_URL, DEFAULT_PING_URL, IpLookupError, lookupExitIp, pingProxy, ProxyTestError } from './ipLookup.js';
 
 const MAX_CONCURRENT_TESTS = 4;
 const TIMEOUT_MS = 20000;
+const PING_TIMEOUT_MS = 10000;
 /** A resposta do fornecedor é descartada: basta ler um pouco para o pedido terminar. */
 const MAX_ROTATION_BYTES = 64 * 1024;
 
 const countryNames = new Intl.DisplayNames('pt-BR', { type: 'region' });
 const countryLabel = (code) => `${countryNames.of(code)} (${code})`;
+/** O vencimento vem como a meia-noite UTC do dia. */
+const day = (iso) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 
 /** O que sai para a rede: testar e girar proxies. E o que o perfil precisa saber do proxy para abrir. */
 export class ProxyService {
   #store;
   #launcher;
   #lookupUrl;
+  #pingUrl;
   #timeoutMs;
   #language;
   #copyText;
@@ -32,10 +35,11 @@ export class ProxyService {
   #stop = new AbortController();
   #pending = new Set();
 
-  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, timeoutMs = TIMEOUT_MS, language, copyText = null }) {
+  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, pingUrl = DEFAULT_PING_URL, timeoutMs = TIMEOUT_MS, language, copyText = null }) {
     this.#store = store;
     this.#launcher = browserLauncher;
     this.#lookupUrl = lookupUrl;
+    this.#pingUrl = pingUrl;
     this.#timeoutMs = timeoutMs;
     this.#language = language;
     this.#copyText = copyText;
@@ -49,7 +53,7 @@ export class ProxyService {
   }
 
   /**
-   * Confere o proxy e devolve o perfil com fuso e idioma decididos. Abra logo em seguida,
+   * Testa o proxy, sempre, e devolve o perfil com fuso e idioma decididos. Abra logo em seguida,
    * sem esperar mais nada: o que foi conferido aqui pode mudar.
    *
    * @param {() => object} readProfile lê o perfil do banco (é lido de novo depois do teste)
@@ -61,7 +65,7 @@ export class ProxyService {
     if (this.#preparing.has(profile.id)) throw new ConflictError('Este perfil já está sendo aberto', 'PROFILE_ALREADY_OPEN');
     this.#preparing.add(profile.id);
     try {
-      if (needsProxyRegion(profile)) await this.#refreshRegion(profile.proxy_id);
+      if (profile.proxy_id) await this.#checkProxy(profile);
       const current = readProfile(); // pode ter sido alterado ou apagado durante o teste
       if (current.proxy_id !== profile.proxy_id) {
         throw new ConflictError('O proxy do perfil foi trocado enquanto ele abria. Tente de novo.', 'PROFILE_CHANGED');
@@ -77,20 +81,28 @@ export class ProxyService {
     }
   }
 
-  /** Testa se preciso. Só volta sem erro se houver dados do proxy para usar. */
-  async #refreshRegion(id) {
-    if (!needsTest(this.#store.get(id))) return;
+  /** Só volta sem erro se o proxy funcionar e houver dados dele para o que estiver no automático. */
+  async #checkProxy(profile) {
+    const id = profile.proxy_id;
+    const { purchase } = this.#store.get(id);
+    // Quem diz que venceu é o servidor. A data sozinha não serve: ela é só o dia, e ainda há uma folga depois.
+    if (purchase?.expired) {
+      throw new ConflictError(`O proxy deste perfil venceu em ${day(purchase.expires_at)}, e o IP dele não volta. O perfil não foi aberto. Compre outro em Proxies e troque no perfil.`, 'PROXY_EXPIRED');
+    }
     try {
       // Outro perfil com o mesmo proxy, ou a tela de proxies, pode já estar testando.
       const running = this.#busy.get(id);
       const proxy = await (running?.state === 'testing' ? running.work : this.test(id));
       if (!proxy.last_test_ok) {
+        if (purchase && Date.parse(purchase.expires_at) <= Date.now()) {
+          throw new ConflictError(`O proxy não funcionou, e o perfil não foi aberto. O prazo dele é ${day(purchase.expires_at)}: renove logo para não perder o IP.`, 'PROXY_RENEW');
+        }
         throw new AppError(`O proxy não funcionou, e o perfil não foi aberto. ${proxy.last_test_error}`, { status: 502, code: 'PROXY_FAILED' });
       }
     } catch (error) {
       if (!(error instanceof IpLookupError)) throw error;
       // O proxy respondeu; quem falhou foi o serviço. O último sucesso serve, mesmo antigo.
-      if (!this.#store.get(id).last_success_at) {
+      if (needsProxyRegion(profile) && !this.#store.get(id).last_success_at) {
         throw new IpLookupError(`${error.message.replace(/\.$/, '')}. Este proxy nunca foi testado com sucesso, então não dá para saber o fuso. Tente mais tarde ou escolha fuso e idioma à mão.`);
       }
       logger.warn('Consulta de IP falhou: usando os últimos dados do proxy', { id });
@@ -140,6 +152,7 @@ export class ProxyService {
       } catch (error) {
         if (this.#stop.signal.aborted) throw stopping();
         if (!(error instanceof ProxyTestError)) throw error;
+        if (await this.#reaches(id)) throw new IpLookupError('O proxy funciona, mas o serviço de consulta de IP não respondeu por ele');
         this.#store.recordFailure(id, error.message);
       } finally {
         this.#releaseSlot();
@@ -148,6 +161,32 @@ export class ProxyService {
       logger.info('Proxy testado', { id, ok: proxy.last_test_ok });
       return proxy;
     });
+  }
+
+  /** O proxy responde? Não mexe no último teste nem gasta uma consulta de IP. */
+  ping(id) {
+    const work = (async () => {
+      await this.#takeSlot();
+      try {
+        this.#stop.signal.throwIfAborted();
+        return await this.#reaches(id);
+      } catch (error) {
+        throw this.#stop.signal.aborted ? stopping() : error;
+      } finally {
+        this.#releaseSlot();
+      }
+    })().finally(() => this.#pending.delete(work));
+    this.#pending.add(work);
+    return work;
+  }
+
+  /** @returns {Map<string, string[]>} id do proxy -> ids dos perfis abertos com ele */
+  openProxies() {
+    const open = new Map();
+    for (const [profileId, proxyId] of this.#openedWith) {
+      if (proxyId && this.#launcher.isOpen(profileId)) open.set(proxyId, [...(open.get(proxyId) ?? []), profileId]);
+    }
+    return open;
   }
 
   /** Pede um IP novo ao fornecedor. Trocar o IP com o perfil aberto derrubaria a sessão dele. */
@@ -181,6 +220,15 @@ export class ProxyService {
     }
     // Aberto sem passar pela API: vale o proxy que está no perfil.
     return profiles.some((p) => this.#launcher.isOpen(p.id) && !this.#openedWith.has(p.id));
+  }
+
+  #reaches(id) {
+    return pingProxy({
+      connection: this.#store.getConnection(id),
+      pingUrl: this.#pingUrl,
+      timeoutMs: Math.min(this.#timeoutMs, PING_TIMEOUT_MS),
+      signal: this.#stop.signal,
+    });
   }
 
   /** O fetch já recusa redirecionamento para algo que não seja http ou https. */

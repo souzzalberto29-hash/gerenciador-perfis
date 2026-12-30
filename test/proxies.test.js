@@ -180,7 +180,7 @@ test('teste: fora do ar, tempo limite, certificado e falha do serviço', async (
   assert.equal((await run(id)).error.code, 'IP_LOOKUP_FAILED');
   assert.deepEqual(proxyStore.get(id), before);
 
-  const secure = await startBackend(t, { ipLookupUrl: 'https://consulta.teste/' });
+  const secure = await startBackend(t, { ipLookupUrl: 'https://consulta.teste/', proxyPingUrl: 'https://site.teste/' });
   const other = secure.proxyStore.create({ proxy: fake.text });
   assert.match((await secure.api('POST', `/proxies/${other.id}/test`)).body.last_test_error, /no meio do caminho/);
 });

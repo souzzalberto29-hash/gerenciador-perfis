@@ -8,6 +8,7 @@ import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
 import { ProxyService } from './proxy/ProxyService.js';
+import { ProxyWatch } from './proxy/ProxyWatch.js';
 import { PurchaseService } from './proxy/PurchaseService.js';
 import { ProxyStore } from './proxy/ProxyStore.js';
 import { createEngineCatalog } from './engine/catalog.js';
@@ -42,9 +43,10 @@ async function createBackend(config) {
     getEngine: (name) => engines.get(name),
   });
   const proxyService = new ProxyService({
-    store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, timeoutMs: config.proxyTimeoutMs,
+    store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, pingUrl: config.proxyPingUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage, copyText: config.copyText,
   });
+  const proxyWatch = new ProxyWatch({ service: proxyService, store: proxyStore, profileName: (id) => profileManager.getProfileById(id).name, everyMs: config.proxyWatchMs });
   const purchases = new PurchaseService({ db, proxyStore, profileManager, shop: config.shop });
   const backupService = new BackupService({
     db, dbPath: config.dbPath, profilesDir: config.profilesPath, proxyStore, locks,
@@ -52,7 +54,7 @@ async function createBackend(config) {
     company: config.company, assertRoom: () => profileManager.assertRoom(),
   });
   await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
-  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, purchases, engines, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
@@ -66,12 +68,14 @@ async function createBackend(config) {
   };
   purge();
   updateEngine();
+  proxyWatch.start();
   if (config.backupPath) backupService.startSchedule();
   const purgeTimer = setInterval(() => { purge(); updateEngine(); }, 6 * 60 * 60 * 1000);
 
   /** Fecha os navegadores, espera `drain` (os pedidos em andamento) e só então fecha o banco. */
   async function stop(drain) {
     clearInterval(purgeTimer);
+    proxyWatch.stop();
     const [result] = await Promise.all([browserLauncher.closeAll(), proxyService.stop(), installer.stop(), gpuCheck.stop(), backupService.stop(), purchases.stop()]);
     await drain?.();
     await Promise.all([purging, updating]);
@@ -80,7 +84,7 @@ async function createBackend(config) {
   }
 
   return {
-    app, profileManager, browserLauncher, proxyStore, proxyService, purchases, backupService, stop,
+    app, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, backupService, stop,
     get openCount() {
       return browserLauncher.openCount;
     },

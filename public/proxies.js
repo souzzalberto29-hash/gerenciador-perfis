@@ -27,6 +27,21 @@ export async function loadProxies() {
 
 export const proxyName = (proxy) => (proxy.name ? `${proxy.name} (${proxy.address})` : proxy.address);
 
+/** Proxies que pararam de responder com o perfil aberto. */
+export function showProxiesDown(down) {
+  const text = down.map((proxy) => {
+    const { profiles } = proxy;
+    const who = profiles.length === 1 ? `O perfil ${profiles[0]} continua aberto` : `Os perfis ${profiles.join(', ')} continuam abertos`;
+    const time = new Date(proxy.since).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+    return `O proxy ${proxyName(proxy)} não responde desde ${time}. ${who}, mas os sites podem não carregar. Nada sai pelo seu IP.`;
+  });
+  if (down.length) text.push('Confira a sua internet e teste o proxy na tela Proxies.');
+  for (const id of ['proxies-down', 'proxies-down-proxies']) {
+    $(id).hidden = !down.length;
+    if ($(id).textContent !== text.join(' ')) $(id).textContent = text.join(' '); // não repete o aviso no leitor de tela
+  }
+}
+
 function lines(className, ...texts) {
   const td = cell('', className);
   for (const { text, className: name = '' } of texts.filter(Boolean)) {

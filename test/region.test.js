@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LOCALES } from '../public/regionField.js';
 import { assertRegion, LOCALE_BY_COUNTRY, localeForCountry, needsProxyRegion, normalizeLocale, resolveRegion } from '../src/core/region.js';
-import { needsTest } from '../src/proxy/freshness.js';
 
 const DE = { last_country: 'DE', last_timezone: 'Europe/Berlin' };
 const profile = (timezoneId, locale, proxy_id = 'p') => ({ id: 'x', name: 'X', proxy_id, fingerprint_config: { userAgent: 'UA', timezoneId, locale } });
@@ -60,14 +59,4 @@ test('assertRegion aceita null, ausente e nomes reais; recusa o resto', () => {
 test('needsProxyRegion: só com proxy e algo no automático', () => {
   assert.deepEqual([profile(null, 'de-DE'), profile('Asia/Tokyo', undefined), profile('Asia/Tokyo', 'ja-JP'), profile(null, null, null)].map(needsProxyRegion),
     [true, true, false, false]);
-});
-
-test('needsTest: nunca, falhou, girado, mais de 24 horas e relógio mexido', () => {
-  const now = Date.parse('2026-12-28T12:00:00.000Z');
-  const hoursAgo = (hours) => new Date(now - hours * 3600000).toISOString();
-  const check = (successHours, more) => needsTest({ last_test_ok: true, last_success_at: hoursAgo(successHours), rotation_requested_at: null, ...more }, now);
-  assert.equal(needsTest({ last_test_ok: null, last_success_at: null, rotation_requested_at: null }, now), true);
-  assert.deepEqual([check(1), check(24), check(24.01), check(-1)], [false, false, true, true]);
-  assert.equal(check(1, { last_test_ok: false }), true);
-  assert.deepEqual([check(2, { rotation_requested_at: hoursAgo(1) }), check(1, { rotation_requested_at: hoursAgo(2) })], [true, false]);
 });

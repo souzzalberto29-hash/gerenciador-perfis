@@ -36,11 +36,15 @@ export async function refreshPurchases() {
       : order.late ? `paga. Tivemos um problema na hora, e ela ${order.renewal ? 'será feita' : 'chega aqui'} sozinha. Não precisa pagar de novo.`
         : 'paga, sendo preparada.')).join(' ');
   const limit = Date.now() + WARN_DAYS * DAY_MS;
-  const expiring = (await loadProxies()).filter(({ purchase }) => purchase && !purchase.expired && Date.parse(purchase.expires_at) <= limit);
+  const proxies = await loadProxies();
+  const expired = proxies.filter(({ purchase, profiles }) => purchase?.expired && profiles.length);
+  const expiring = proxies.filter(({ purchase }) => purchase && !purchase.expired && Date.parse(purchase.expires_at) <= limit);
   const text = expiring.map((proxy) => `A proxy ${proxy.host}${proxy.profiles.length ? `, do perfil ${proxy.profiles[0].name},` : ''} vence em ${day(proxy.purchase.expires_at)}.`);
+  if (expiring.length) text.push('Para não perder o IP, clique em Renovar na tela Proxies.');
+  text.push(...expired.map(({ host, profiles, purchase }) => `A proxy ${host}, do perfil ${profiles[0].name}, venceu em ${day(purchase.expires_at)}, e o IP não volta. Compre outra na tela Proxies e troque no perfil.`));
   for (const id of ['expiring', 'expiring-proxies']) {
-    $(id).hidden = !expiring.length;
-    $(id).textContent = `${text.join(' ')} Para não perder o IP, clique em Renovar na tela Proxies.`;
+    $(id).hidden = !text.length;
+    $(id).textContent = text.join(' ');
   }
 }
 
@@ -124,6 +128,9 @@ function showPix(pix, profileName = '') {
   setTimeout(ask, PIX_POLL_MS);
 }
 
+/** Gera o Pix para manter o mesmo IP e mostra na tela. */
+export const renewProxy = async (id) => showPix(await api('POST', `/proxies/${id}/renew`));
+
 onSubmit(form, async () => {
   const { kind, country, profile } = form.elements;
   $('buy-help').hidden = true;
@@ -159,7 +166,7 @@ $('proxy-rows').addEventListener('click', async ({ target }) => {
   const { id } = target.closest('tr').dataset;
   showError($('proxy-message'), null);
   try {
-    showPix(await api('POST', `/proxies/${id}/renew`));
+    await renewProxy(id);
   } catch (error) {
     showError($('proxy-message'), error);
   }

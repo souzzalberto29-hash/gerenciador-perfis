@@ -17,6 +17,7 @@ export async function startTestBackend(t, overrides = {}) {
     maxConcurrentBrowsers: 10,
     headless: true,
     allowedOrigins: [],
+    proxyPingUrl: 'http://127.0.0.1:9/', // quem responde é o proxy falso
     ...overrides,
   });
   t.after(async () => {

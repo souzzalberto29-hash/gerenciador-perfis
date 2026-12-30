@@ -159,14 +159,19 @@ Medições e limites de cada um: `src/engine/README.md`.
 No automático (padrão), o perfil abre com o fuso e o idioma do país do proxy. Sem proxy, usa o fuso do PC
 e o idioma de `DEFAULT_LANGUAGE`. O que você escolher à mão sempre vence.
 
-Com algo no automático, o proxy é testado antes de abrir se nunca foi testado, se o último teste falhou, se o
-IP foi girado ou se o último sucesso tem mais de 24 horas. `POST /profiles/:id/open` pode recusar com:
+O proxy é testado toda vez que o perfil abre, mesmo com fuso e idioma escolhidos à mão. Se só o serviço de
+consulta falhar, valem os dados do último teste. `POST /profiles/:id/open` pode recusar com:
 
 | Código | Motivo |
 |---|---|
 | `PROXY_FAILED` | o proxy não funcionou |
+| `PROXY_RENEW` | o proxy não funcionou e foi comprado aqui, com o prazo no fim: ainda dá para renovar |
+| `PROXY_EXPIRED` | o proxy comprado aqui venceu, e o IP não volta |
 | `COUNTRY_CHANGED` | o país mudou; envie `{ "force": true }` para abrir mesmo assim |
 | `IP_LOOKUP_FAILED` | o serviço de consulta falhou e não há teste anterior |
+
+Com o perfil aberto, o proxy é conferido a cada 5 minutos. Se falhar 2 vezes seguidas, a tela avisa e
+`GET /status` traz o proxy em `proxies_down`. O perfil continua aberto, e nada sai pelo IP da máquina.
 
 No Clearcote, `identity` diz o que fazer se o PC não combina com a identidade guardada na primeira abertura:
 

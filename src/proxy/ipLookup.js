@@ -22,6 +22,12 @@ import { formatProxy, parseProxy } from '../utils/proxy.js';
  */
 export const DEFAULT_LOOKUP_URL = 'https://ipwho.is/';
 
+/**
+ * Segunda opinião quando a consulta falha: pelo proxy, o site responde? É do Google, feito para isso,
+ * e assim uma queda do serviço de consulta não impede ninguém de abrir os perfis.
+ */
+export const DEFAULT_PING_URL = 'https://www.gstatic.com/generate_204';
+
 const MAX_BODY_BYTES = 64 * 1024;
 
 /** O proxy não funcionou. A mensagem é fixa: nunca traz endereço, usuário ou senha. */
@@ -146,4 +152,15 @@ export async function lookupExitIp({ connection, lookupUrl, timeoutMs, signal })
     socket?.destroy();
     await bridge.close();
   }
+}
+
+/** O proxy leva a algum lugar? Vale qualquer resposta do site. */
+export async function pingProxy({ connection, pingUrl, timeoutMs, signal }) {
+  try {
+    await lookupExitIp({ connection, lookupUrl: pingUrl, timeoutMs, signal });
+  } catch (error) {
+    if (error instanceof ProxyTestError) return false;
+    if (!(error instanceof IpLookupError)) throw error;
+  }
+  return true;
 }

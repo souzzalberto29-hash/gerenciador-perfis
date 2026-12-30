@@ -31,11 +31,11 @@ export function createFrontDoor(allowedOrigins = [], updates = null) {
   return app;
 }
 
-export function createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, purchases, engines, db, allowedOrigins, updates, readPc }) {
+export function createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, db, allowedOrigins, updates, readPc }) {
   const app = createFrontDoor(allowedOrigins, updates);
   app.use('/proxies/import', express.json({ limit: '2mb' })); // listas grandes passam do limite padrão
   app.use(express.json());
-  app.use(createRoutes({ backupService, profileManager, browserLauncher, proxyService, engines, readPc }));
+  app.use(createRoutes({ backupService, profileManager, browserLauncher, proxyService, proxyWatch, engines, readPc }));
   app.use(createProxyRoutes({ proxyStore, proxyService }));
   app.use(createPurchaseRoutes({ purchases }));
   app.use(createEngineRoutes({ engines }));

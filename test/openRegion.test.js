@@ -35,37 +35,37 @@ async function start(t, overrides) {
   return { ...backend, launched, create, open, close, age };
 }
 
-test('nunca testado: testa e abre com o fuso e o idioma do proxy; depois não repete o teste', async (t) => {
+test('abre com o fuso e o idioma do proxy, e testa de novo a cada abertura', async (t) => {
   const fake = await startFakeProxy(t, GERMANY);
-  const { launched, create, open, close, age, proxyStore } = await start(t);
-  const { id, proxy_id } = await create('A', fake.text);
+  const { launched, create, open, close } = await start(t);
+  const { id } = await create('A', fake.text);
   assert.equal(await open(id), 'open');
   assert.deepEqual([launched[0].timezoneId, launched[0].locale], ['Europe/Berlin', 'de-DE']);
   assert.equal(launched[0].proxy.server, `http://127.0.0.1:${fake.port}`);
   await close(id);
   assert.equal(await open(id), 'open');
-  assert.equal(fake.hits, 1);
-  await close(id);
-
-  age(25);
-  assert.equal(await open(id), 'open');
   assert.equal(fake.hits, 2);
   await close(id);
 
-  await new Promise((resolve) => { setTimeout(resolve, 5); });
-  proxyStore.recordRotation(proxy_id);
-  assert.equal(await open(id), 'open');
-  assert.equal(fake.hits, 3);
+  fake.hang = true; // caiu logo depois de um teste bom
+  assert.equal(await open(id), 'PROXY_FAILED');
+  assert.equal(launched.length, 2);
 });
 
-test('sem proxy ou com tudo à mão, nada é testado', async (t) => {
+test('com tudo à mão o proxy também é testado; sem proxy não há o que testar', async (t) => {
   const { launched, create, open } = await start(t);
   const free = await create('Livre', null);
   assert.equal(await open(free.id), 'open');
   assert.deepEqual([launched[0].timezoneId, launched[0].locale], [undefined, 'pt-BR']);
-  const manual = await create('Manual', '127.0.0.1:9', { timezoneId: 'Asia/Tokyo', locale: 'ja-JP' });
+  const byHand = { timezoneId: 'Asia/Tokyo', locale: 'ja-JP' };
+  const dead = await create('Morto', '127.0.0.1:9', byHand);
+  assert.equal(await open(dead.id), 'PROXY_FAILED');
+  assert.equal(launched.length, 1);
+  const fake = await startFakeProxy(t, GERMANY);
+  fake.status = 429; // o serviço falhou, mas o fuso não depende dele
+  const manual = await create('Manual', fake.text, byHand);
   assert.equal(await open(manual.id), 'open');
-  assert.deepEqual([launched[1].timezoneId, launched[1].locale, launched[1].proxy.server], ['Asia/Tokyo', 'ja-JP', 'http://127.0.0.1:9']);
+  assert.deepEqual([launched[1].timezoneId, launched[1].locale, launched[1].proxy.server], ['Asia/Tokyo', 'ja-JP', `http://127.0.0.1:${fake.port}`]);
 });
 
 test('proxy que não funciona: PROXY_FAILED com o motivo, sem abrir, nem com force', async (t) => {
