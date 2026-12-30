@@ -83,6 +83,8 @@ Um nobreak ligado por USB pode aparecer em `Win32_Battery`, e o PC de mesa passa
 
 ## Checklist
 
+Versão simples, só com fotos: `docs/teste-em-outro-pc.md`.
+
 Faça tudo no Chrome real e no perfil, no mesmo PC. O Chrome é a referência. Anote os dois valores.
 
 ### Preparar
