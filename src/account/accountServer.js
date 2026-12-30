@@ -49,7 +49,7 @@ export async function createAccountBackend(config, createBackend) {
     },
   });
 
-  const app = createFrontDoor(config.allowedOrigins);
+  const app = createFrontDoor(config.allowedOrigins, config.updates);
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
   });

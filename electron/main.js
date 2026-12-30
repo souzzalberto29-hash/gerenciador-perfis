@@ -1,8 +1,9 @@
 import path from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, Menu, shell } from 'electron';
+import electronUpdater from 'electron-updater';
 import { loadConfig } from '../src/config.js';
 import { logger } from '../src/utils/logger.js';
-import { startUpdater } from './updater.js';
+import { createUpdater } from './updater.js';
 
 /**
  * Onde a versão 1.0.0 guarda os dados: o Electron usou o "name" do package.json, e não o nome da tela.
@@ -85,15 +86,25 @@ async function start() {
   const { ACCOUNT_URL, ACCOUNT_PUBLIC_KEY } = app.isPackaged ? {} : process.env;
   // Porta 0 = qualquer uma livre: não briga com outros programas.
   const config = loadConfig({ DATA_DIR: path.join(dataRoot, 'dados'), PORT: '0', ACCOUNT_URL, ACCOUNT_PUBLIC_KEY });
+  const updates = app.isPackaged ? createUpdater({
+    autoUpdater: electronUpdater.autoUpdater,
+    stopBackend,
+    getOpenCount: () => backend?.openCount ?? 0,
+    restart() {
+      app.relaunch();
+      app.quit();
+    },
+  }) : null;
   backend = await startServer({
     ...config,
     logPath: path.join(dataRoot, 'logs', 'app.log'),
     pickFolder,
     copyText: (text) => clipboard.writeText(text),
+    updates,
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
   await createWindow(backend.url, config.account?.url);
-  if (app.isPackaged) startUpdater({ getWindow: () => mainWindow, stopBackend });
+  updates?.start();
 }
 
 // Duas cópias abertas brigariam pelas mesmas pastas de perfil.

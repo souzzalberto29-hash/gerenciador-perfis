@@ -48,7 +48,7 @@ async function createBackend(config) {
     company: config.company, assertRoom: () => profileManager.assertRoom(),
   });
   await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
-  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, purchases, engines, db, allowedOrigins: config.allowedOrigins, readPc: config.readPc });
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, purchases, engines, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
