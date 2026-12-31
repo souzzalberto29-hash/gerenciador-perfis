@@ -4,6 +4,7 @@ import { engineChange, engineName, fillEngine } from './engineField.js';
 import { loadProxies, proxyName, refreshProxies, showProxiesDown } from './proxies.js';
 import { refreshPurchases, renewProxy } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
+import { askSharedIp } from './sharedIpDialog.js';
 import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
 
 const REFRESH_MS = 3000;
@@ -278,13 +279,20 @@ async function runOnProfile(id, action) {
 }
 
 /** Abre o perfil. Se o proxy comprado parou no fim do prazo, oferece renovar ali mesmo. */
-async function openOrRenew(profile, askDownload) {
+async function openOrRenew(profile, questions) {
   try {
-    await openProfile(profile, askDownload);
+    await openProfile(profile, questions);
   } catch (error) {
     if (error.code !== 'PROXY_RENEW' || !confirm(`${profile.name}: ${error.message} Renovar agora, por Pix?`)) throw error;
     await renewProxy(profile.proxy_id);
   }
+}
+
+/** IP repetido, abrindo um perfil só: dá para ir direto trocar o proxy. */
+async function askShared(profile, error) {
+  const answer = await askSharedIp(profile.name, error.message, { blocked: error.code === 'IP_SHARED_BLOCKED' });
+  if (answer === 'change') await openEditor(profile.id);
+  return answer === 'open';
 }
 
 /** Um por vez: abrir vários juntos sobrecarrega o PC. Um erro não impede os outros. */
@@ -321,7 +329,10 @@ function renderProxyAdvice() {
   const { proxy_id: chosen, proxy: typed } = form.elements;
   const shared = editorProxies.find(({ id }) => id === chosen.value)?.profiles.some(({ id }) => id !== editingId) ?? false;
   $('proxy-advice').hidden = !shared && Boolean(chosen.value || typed.value.trim());
-  $('proxy-advice').textContent = (shared ? 'Este proxy já está em outro perfil. ' : '') + PROXY_ADVICE;
+  $('proxy-advice-title').textContent = shared
+    ? 'IP repetido: este proxy já está em outro perfil. Os sites podem ligar os dois.'
+    : 'Perfil sem proxy: ele sai pelo IP deste PC. Use 1 proxy para cada perfil.';
+  $('proxy-advice-text').textContent = PROXY_ADVICE;
 }
 
 /** Preenche a lista de proxies cadastrados. O atual do perfil vem escolhido. */
@@ -397,7 +408,7 @@ $('rows').addEventListener('click', (event) => {
     else selected.delete(id);
     render();
   } else if (action === 'menu') openMenu(target, find(id));
-  else runOnProfile(id, () => (action === 'open' ? openOrRenew(find(id), offerDownload) : api('POST', `/profiles/${id}/${action}`)));
+  else runOnProfile(id, () => (action === 'open' ? openOrRenew(find(id), { askDownload: offerDownload, askShared }) : api('POST', `/profiles/${id}/${action}`)));
 });
 
 $('row-menu').addEventListener('click', (event) => {
@@ -427,7 +438,14 @@ $('bulk-open').addEventListener('click', () => {
     declined = !(await offerDownload(profile));
     return !declined;
   };
-  runOnSelected(isClosed, (profile) => openOrRenew(profile, askDownload));
+  let accepted = null; // IP repetido: a primeira resposta vale para os outros
+  const askSharedOnce = async (profile, error) => {
+    if (error.code === 'IP_SHARED_BLOCKED') throw error;
+    accepted ??= (await askSharedIp(profile.name, error.message, { many: selected.size > 1 })) === 'open';
+    if (!accepted) throw new Error(`não foi aberto. ${error.message}`);
+    return true;
+  };
+  runOnSelected(isClosed, (profile) => openOrRenew(profile, { askDownload, askShared: askSharedOnce }));
 });
 $('bulk-close').addEventListener('click', () => runOnSelected((p) => p.status === 'open', ({ id }) => api('POST', `/profiles/${id}/close`)));
 $('bulk-delete').addEventListener('click', () => {

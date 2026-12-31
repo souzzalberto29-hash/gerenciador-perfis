@@ -87,6 +87,11 @@ pela Chrome Web Store e uso prolongado.
   proxy (29/12/2026, um proxy só): trocar apenas o IP, com o mesmo fuso e idioma, já mudou o identificador. Dois perfis no
   mesmo proxy voltaram a receber o mesmo. Ou seja, quem separa os perfis ali é o IP, não a semente. A demonstração avisa que
   usa menos sinais que o serviço pago, então isso não garante o resultado em sites reais.
+- **Medido de novo em 31/12, com 8 perfis no mesmo IP: viraram 4 identificadores.** Nesses 8, o que separou foi a memória declarada
+  (os quatro de 16 GB ficaram iguais, e os dois de 32 GB também; os dois de 8 GB, diferentes). Opções do Clearcote testadas: `--text-contrast`,
+  `--text-gamma` e lista de fontes sem Office não mudaram o identificador e deram "adulterado"; som em 44100 não mudou nada;
+  o ruído separou um perfil de dois e deu "adulterado" nos dois. Nenhuma serve. O que resolve é outro IP, por isso o programa avisa ao abrir.
+  Sem mexer em nada, um dos 8 (16 núcleos, 32 GB, Intel UHD, 2048x1280) também foi acusado de "adulterado".
 - O mesmo teste acusou **VPN por fuso diferente**: o ipwho.is pôs o IP do proxy em Los Angeles e o Fingerprint.com, em Dallas.
   O perfil usa o fuso do ipwho.is. Era um IP de datacenter; falta medir com um IP residencial ou de provedor (ISP).
 - **O Fingerprint.com não o reconhece como Chrome:** diz "Chromium-Based Browser", sem versão. No Chrome real, diz "Chrome 159".

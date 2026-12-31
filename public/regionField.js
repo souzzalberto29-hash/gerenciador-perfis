@@ -51,23 +51,28 @@ export function readRegion(form) {
 /**
  * Abre o perfil. Se o navegador dele não foi baixado, `askDownload(perfil, erro)` oferece baixar.
  * Se o PC não combina com a identidade guardada, ou se o país do proxy mudou, pergunta antes.
+ * Se outro perfil sai pelo mesmo IP, `askShared(perfil, erro)` responde se abre mesmo assim.
  * Desistir deixa o perfil fechado. `answers` são as respostas que a pessoa já deu.
  */
-export async function openProfile(profile, askDownload, answers = {}) {
+export async function openProfile(profile, { askDownload, askShared }, answers = {}) {
   const { id, name } = profile;
   try {
-    await api('POST', `/profiles/${id}/open`, { identity: 'ask', ...answers });
+    await api('POST', `/profiles/${id}/open`, { identity: 'ask', shared_ip: 'ask', ...answers });
   } catch (error) {
     if (error.code === 'ENGINE_NOT_INSTALLED') {
       if (!(await askDownload(profile, error))) return;
-      return openProfile(profile, (_, again) => { throw again; }, answers); // sumiu logo depois de baixar: mostra o erro
+      return openProfile(profile, { askDownload: (_, again) => { throw again; }, askShared }, answers); // sumiu logo depois de baixar: mostra o erro
     }
     if (error.code === 'IDENTITY_CHANGED') {
       const identity = await askIdentity(name, error.message);
-      return identity && openProfile(profile, askDownload, { ...answers, identity });
+      return identity && openProfile(profile, { askDownload, askShared }, { ...answers, identity });
+    }
+    if (['IP_SHARED', 'IP_SHARED_BLOCKED'].includes(error.code)) {
+      if (!(await askShared(profile, error))) return;
+      return openProfile(profile, { askDownload, askShared }, { ...answers, shared_ip: 'accept' });
     }
     if (error.code !== 'COUNTRY_CHANGED') throw error;
     if (!confirm(`${name}: ${error.message} O fuso e o idioma vão mudar junto. Abrir mesmo assim?`)) return;
-    return openProfile(profile, askDownload, { ...answers, force: true });
+    return openProfile(profile, { askDownload, askShared }, { ...answers, force: true });
   }
 }

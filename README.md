@@ -58,6 +58,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 |---|---|
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
+| `GET /settings` e `PUT /settings` | `shared_ip`: `warn` avisa quando o IP é repetido, `block` não abre o perfil |
 | `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um (senha do proxy escondida) |
@@ -66,7 +67,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
 | `POST /trash/:id/restore` | devolve o perfil, com logins, grupo e proxy |
 | `DELETE /trash/:id` | apaga de vez o perfil e a pasta dele |
-| `POST /profiles/:id/open` | abre o navegador (`force` e `identity` opcionais) |
+| `POST /profiles/:id/open` | abre o navegador (`force`, `identity` e `shared_ip` opcionais) |
 | `POST /profiles/:id/close` | fecha o navegador |
 | `POST /browsers/close-all` | fecha todos |
 | `GET /engine` | situação do navegador extra e andamento do download |
@@ -171,6 +172,8 @@ consulta falhar, valem os dados do último teste. `POST /profiles/:id/open` pode
 | `PROXY_RENEW` | o proxy não funcionou e foi comprado aqui, com o prazo no fim: ainda dá para renovar |
 | `PROXY_EXPIRED` | o proxy comprado aqui venceu, e o IP não volta |
 | `COUNTRY_CHANGED` | o país mudou; envie `{ "force": true }` para abrir mesmo assim |
+| `IP_SHARED` | outro perfil sai pelo mesmo IP; só com `{ "shared_ip": "ask" }`, que é o que a tela envia |
+| `IP_SHARED_BLOCKED` | o mesmo, com a opção de não abrir ligada em `/settings` |
 | `IP_LOOKUP_FAILED` | o serviço de consulta falhou e não há teste anterior |
 
 Com o perfil aberto, o proxy é conferido a cada 5 minutos. Se falhar 2 vezes seguidas, a tela avisa e

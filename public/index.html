@@ -126,6 +126,7 @@
         <button id="import" type="button" class="primary">Importar lista</button>
         <button id="new-proxy" type="button">Novo proxy</button>
         <button id="test-all" type="button">Testar todos</button>
+        <label class="check end"><input id="block-shared-ip" type="checkbox"> Não abrir perfil com IP repetido</label>
       </div>
       <div class="table-wrap">
         <table>
@@ -207,7 +208,10 @@
         <input name="proxy" autocomplete="off" spellcheck="false" placeholder="ip:porta:usuario:senha">
         <small>Para SOCKS5, comece com socks5://. Vazio = sem proxy. Um novo entra na lista sozinho.</small>
       </label>
-      <p id="proxy-advice" class="notice" role="status" hidden></p>
+      <div id="proxy-advice" class="notice strong" role="status" hidden>
+        <strong id="proxy-advice-title" class="bad"></strong>
+        <p id="proxy-advice-text"></p>
+      </div>
       <div id="engine-field"></div>
       <div class="pair">
         <div class="field"><label for="timezone">Fuso</label><select id="timezone" name="timezoneId"></select></div>
@@ -237,6 +241,18 @@
       <button id="identity-cancel" type="button">Cancelar</button>
       <button id="identity-keep" type="button">Manter a original</button>
       <button id="identity-adapt" type="button">Adaptar a este</button>
+    </div>
+  </dialog>
+
+  <dialog id="shared-ip-dialog" aria-labelledby="shared-ip-title">
+    <h2 id="shared-ip-title" class="bad"></h2>
+    <p id="shared-ip-text"></p>
+    <p><strong>Os sites podem ligar esses perfis entre si.</strong> Se uma conta for bloqueada, as outras correm risco. O certo é 1 proxy para cada perfil.</p>
+    <p id="shared-ip-note" class="muted"></p>
+    <div class="actions">
+      <button id="shared-ip-cancel" type="button">Cancelar</button>
+      <button id="shared-ip-open" type="button">Abrir mesmo assim</button>
+      <button id="shared-ip-change" type="button" class="primary">Trocar o proxy</button>
     </div>
   </dialog>
 

@@ -14,11 +14,12 @@ import { KIND, MANIFEST, writeManifest } from './manifest.js';
 import { ProfileRestorer } from './ProfileRestorer.js';
 import { addMissingProxies, hasUnreadableSecret, openBackupDatabase, readProfileRow, snapshotDatabase } from './rows.js';
 import { resolveInside } from './safePath.js';
+import { APP_SETTINGS_FILE } from '../core/AppSettings.js';
 import { BackupSettings, SETTINGS_FILE } from './settings.js';
 
 const DB_NAME = 'profiles.db';
 const KEYS_DIR = 'chaves';
-const NOT_KEYS = Object.values(ACCOUNT_FILES);
+const NOT_KEYS = [...Object.values(ACCOUNT_FILES), APP_SETTINGS_FILE];
 const MAX_KEY_BYTES = 1024 * 1024;
 const MINUTE = 60 * 1000;
 const FIRST_CHECK_MS = 2 * MINUTE;

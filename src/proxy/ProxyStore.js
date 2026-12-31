@@ -38,6 +38,12 @@ export class ProxyStore {
         'SELECT id FROM proxies WHERE host = @host AND port = @port AND type = @type AND username IS @username',
       ),
       profiles: db.prepare('SELECT id, name, proxy_id FROM profiles WHERE proxy_id IS NOT NULL AND deleted_at IS NULL ORDER BY name'),
+      sameExit: db.prepare(`
+        SELECT other.id FROM proxies AS mine JOIN proxies AS other ON other.id = mine.id OR (
+          other.last_ip = mine.last_ip AND (other.rotation_requested_at IS NULL OR other.rotation_requested_at < other.last_success_at)
+        ) WHERE mine.id = ?
+      `).pluck(),
+      liveProfiles: db.prepare('SELECT id, name, proxy_id FROM profiles WHERE deleted_at IS NULL ORDER BY name'),
       trashed: db.prepare('SELECT COUNT(*) FROM profiles WHERE proxy_id = ? AND deleted_at IS NOT NULL').pluck(),
       insert: db.prepare(`
         INSERT INTO proxies (id, type, host, port, username, name, tags, created_at, updated_at)
@@ -76,6 +82,16 @@ export class ProxyStore {
   /** Lança NotFoundError se não existir. */
   get(id) {
     return this.#describe([this.#row(id)])[0];
+  }
+
+  /** Ids dos proxies que saem pelo mesmo IP deste, com ele. O IP de quem girou depois do teste não vale mais. */
+  sameExit(id) {
+    return this.#sql.sameExit.all(id);
+  }
+
+  /** Todos os perfis fora da lixeira, com ou sem proxy. */
+  liveProfiles() {
+    return this.#sql.liveProfiles.all();
   }
 
   /** Dados para conectar, com a senha. Não devolva pela API nem escreva em log. Lança SecretUnreadableError. */

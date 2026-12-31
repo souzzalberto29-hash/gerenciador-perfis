@@ -129,6 +129,9 @@ function renderSecrets({ unprotected, old_copies: copies }) {
 }
 
 export async function refreshProxies() {
+  const blockShared = $('block-shared-ip');
+  const { shared_ip: sharedIp } = await api('GET', '/settings');
+  if (!blockShared.disabled) blockShared.checked = sharedIp === 'block'; // travado = salvando
   renderSecrets(await api('GET', '/secrets'));
   const snapshot = JSON.stringify(await loadProxies());
   if (snapshot === lastSnapshot) return;
@@ -284,6 +287,12 @@ $('delete-old-copies').addEventListener('click', () => {
   run(() => api('POST', '/secrets/delete-old-copies', { names }));
 });
 $('new-proxy').addEventListener('click', () => openProxyEditor(null));
+$('block-shared-ip').addEventListener('change', async ({ target }) => {
+  target.disabled = true;
+  const saved = await run(() => api('PUT', '/settings', { shared_ip: target.checked ? 'block' : 'warn' }));
+  if (!saved) target.checked = !target.checked;
+  target.disabled = false;
+});
 $('test-all').addEventListener('click', testAll);
 $('proxy-search').addEventListener('input', render);
 $('import').addEventListener('click', () => {
