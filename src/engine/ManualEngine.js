@@ -5,6 +5,7 @@ import { assertNotNewer, readEngineVersion } from './version.js';
 import { openNative } from './nativeProcess.js';
 import { readPc } from './pc.js';
 import { requireSeed } from './seed.js';
+import { startupTabsArgs } from './startupTabs.js';
 import { WEBRTC_NORMAL, WEBRTC_ONLY_VIA_PROXY } from './webrtc.js';
 
 /** "pt-BR" -> "pt-BR,pt,en-US,en", a mesma lista que o Chrome monta sozinho. */
@@ -100,6 +101,7 @@ export class ManualEngine {
         url,
         args: [
           ...profileArgs,
+          ...(url ? [] : await startupTabsArgs(profile.userDataDir)), // com endereço pedido, abre só ele
           ...(bridge.server ? [`--proxy-server=${bridge.server}`, ...WEBRTC_ONLY_VIA_PROXY] : WEBRTC_NORMAL),
           ...this.#extraArgs,
         ],
