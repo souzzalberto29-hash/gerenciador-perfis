@@ -142,6 +142,9 @@ sites conseguem perceber que é automatizado.
 - **Chromium do programa:** continua funcionando para a API, para testes e para os perfis que já o usam. Na edição desses
   perfis ele aparece como "Chromium (só neste perfil)". Em desenvolvimento, `BROWSER_ENGINE=playwright` no `.env` o traz de volta à tela.
 
+**As abas voltam** quando o perfil é aberto de novo no Clearcote. Quem não quiser muda no próprio navegador, em
+Configurações, "Ao iniciar", e o programa respeita. No Chromium do programa, elas não voltam.
+
 Nenhum dos dois tem o Widevine: Netflix, Spotify e parecidos não devem tocar.
 
 A recomendação vale só para perfil novo criado pela tela, no Windows e sem `BROWSER_ENGINE` no `.env`.

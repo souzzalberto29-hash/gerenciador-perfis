@@ -66,6 +66,39 @@ for (const options of engines) {
     assert.equal(first.report.page.canvasTampered, 0);
   });
 
+  test(`${options.name}: as abas voltam ao abrir de novo`, { skip }, async (t) => {
+    const hits = [];
+    const server = http.createServer((req, res) => {
+      hits.push(req.url);
+      res.setHeader('cache-control', 'no-store');
+      res.end(`<title>${req.url}</title>`);
+    }).listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(() => { server.closeAllConnections(); server.close(); });
+    const waitFor = async (paths) => {
+      for (const limit = Date.now() + 15000; !paths.every((p) => hits.includes(p)); await sleep(200)) {
+        assert.ok(Date.now() < limit, `esperava ${paths}, vieram ${hits}`);
+      }
+    };
+    const engine = createEngine(options);
+    const profile = profileIn(await tempDir(t));
+    const site = `http://127.0.0.1:${server.address().port}`;
+    let session = await engine.launch(profile, { url: `${site}/a` });
+    try {
+      await waitFor(['/a']);
+      // Com o perfil já aberto, chamar o navegador de novo só abre mais uma aba nele.
+      execFileSync(options.executablePath, [`--user-data-dir=${profile.userDataDir}`, `${site}/b`], { timeout: 15000 });
+      await waitFor(['/b']);
+      await sleep(3000); // o Chromium grava a sessão a cada poucos segundos
+      assert.equal((await session.close()).clean, true);
+      hits.length = 0;
+      session = await engine.launch(profile);
+      await waitFor(['/a', '/b']);
+    } finally {
+      await session.close();
+    }
+  });
+
   test(`${options.name}: WebRTC não sai por fora do proxy`, { skip }, async (t) => {
     // Endereços 127.0.0.1 não passam pelo proxy: a página abre e só o WebRTC é posto à prova.
     const { report } = await visit(createEngine(options), await tempDir(t), { proxy: { server: 'http://127.0.0.1:9' } });
