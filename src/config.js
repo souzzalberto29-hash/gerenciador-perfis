@@ -98,7 +98,7 @@ export function loadConfig(env = process.env) {
     // Fora da pasta de dados: apagar uma não leva a outra. A tela de Backup pode trocar.
     backupPath: path.resolve(PROJECT_ROOT, env.BACKUP_DIR || path.join(os.homedir(), 'Backup do Ads Profiles')),
     logPath: path.join(PROJECT_ROOT, 'logs', 'app.log'),
-    maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 10, 1, 100),
+    maxConcurrentBrowsers: readInt(env, 'MAX_OPEN_BROWSERS', 50, 1, 100),
     // Idioma que os navegadores informam aos sites.
     defaultLanguage: readLanguage(env, 'DEFAULT_LANGUAGE', 'pt-BR'),
     ipLookupUrl: readLookupUrl(env, 'IP_LOOKUP_URL'),

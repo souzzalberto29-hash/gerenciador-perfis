@@ -35,7 +35,7 @@ test('defaultLanguage chega ao navegador', async (t) => {
 
 test('configuração: padrões, ambiente e valores inválidos', () => {
   const config = loadConfig({});
-  assert.equal(config.maxConcurrentBrowsers, 10);
+  assert.equal(config.maxConcurrentBrowsers, 50);
   assert.equal(config.defaultLanguage, 'pt-BR');
   assert.match(config.profilesPath, /profiles$/);
   assert.match(config.dbPath, /profiles\.db$/);

@@ -29,7 +29,7 @@ export class BrowserLauncher {
    * vale para todos os perfis; sem nenhum dos dois, só abre perfis do navegador padrão.
    * `beforeOpen(id)` roda com a vaga já reservada: libera a pasta do perfil ou lança o motivo de não poder.
    */
-  constructor({ maxOpen = 10, headless = false, channel, language, engine, getEngine, beforeOpen = async () => {} } = {}) {
+  constructor({ maxOpen = 50, headless = false, channel, language, engine, getEngine, beforeOpen = async () => {} } = {}) {
     this.#maxOpen = maxOpen;
     this.#beforeOpen = beforeOpen;
     if (getEngine || engine) this.#getEngine = getEngine ?? (() => engine);
