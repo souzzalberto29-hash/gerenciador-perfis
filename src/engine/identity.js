@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { SLOTS } from './slots.js';
 
 /**
  * Identidade do perfil: tela, processador, memória e placa, sempre os mesmos para a mesma semente.
@@ -106,11 +107,15 @@ function pick(seed, options, keyOf) {
  * @param {import('./pc.js').describePc} pc  o que os sites conseguem medir de verdade e a identidade precisa respeitar:
  *   a marca da placa que desenha, a escala da tela (aparece na espessura das bordas), se há bateria,
  *   e o tamanho da tela (uma janela maximizada não pode ser maior que a tela declarada)
+ * @param {number|null} slot  a combinação dos perfis novos (slots.js). Só vale em notebook com placa Intel
  */
-export function identityFor(seed, { maker, laptop, scale, screen, taskbar }) {
+export function identityFor(seed, { maker, laptop, scale, screen, taskbar }, slot = null) {
   const kind = laptop ? 'laptop' : 'desktop';
-  const { gpu, threads, memory } = pick(seed, MACHINES[maker ?? 'intel'][kind], (m) => `pc:${m.gpu.id}/${m.threads}/${m.memory}`);
+  const chosen = laptop && maker === 'intel' ? SLOTS[slot] : undefined;
+  const machines = chosen ? chosen.gpus.map((gpu) => ({ ...chosen, gpu })) : MACHINES[maker ?? 'intel'][kind];
+  const { gpu, threads, memory } = pick(seed, machines, (m) => `pc:${m.gpu.id}/${m.threads}/${m.memory}`);
   const monitors = MONITORS[kind]
+    .filter(({ width }) => !chosen?.commonScreen || width === 1920)
     .map((m) => ({ ...m, css: { width: Math.round(m.width / scale), height: Math.round(m.height / scale) } }))
     // 1 de folga: em 175% o Windows e esta conta podem arredondar para lados diferentes.
     .filter(({ css }) => css.width + 1 >= screen.width && css.height + 1 >= screen.height);
@@ -118,6 +123,7 @@ export function identityFor(seed, { maker, laptop, scale, screen, taskbar }) {
   return {
     threads,
     memory,
+    ...(chosen?.touch && { touch: true }),
     screen: { ...css, availWidth: css.width, availHeight: css.height - taskbar, scale },
     // Placa de marca desconhecida: melhor mostrar a verdadeira que uma que ela não consegue imitar.
     gpu: maker && {

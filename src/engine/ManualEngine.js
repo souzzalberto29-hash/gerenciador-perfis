@@ -47,7 +47,7 @@ export async function clearcoteArgs(profile, { language, version, pc } = {}) {
   const seed = requireSeed(profile);
   const { locale, timezoneId } = profile.fingerprint_config;
   const computer = pc ?? await readPc();
-  const identity = profile.identity ?? identityFor(seed, computer);
+  const identity = profile.identity ?? identityFor(seed, computer, profile.identity_slot);
   const adapter = computer.adapters?.[identity.gpu?.maker];
   return [
     `--fingerprint=${seed}`,
@@ -56,6 +56,8 @@ export async function clearcoteArgs(profile, { language, version, pc } = {}) {
     // Sem isto o motor sorteia uma versão completa, às vezes mais antiga que ele mesmo.
     ...(version ? [`--fingerprint-brand-version=${version}`] : []),
     profileArg(identity),
+    // As duas juntas: só a primeira declara toque sem os eventos de toque.
+    ...(identity.touch ? ['--fingerprint-max-touch-points=10', '--touch-events=enabled'] : []),
     ...(identity.gpu ? [] : ['--disable-gpu-string-spoof']),
     ...(adapter ? [`--use-adapter-luid=${adapter}`] : []),
     '--disable-canvas-noise',

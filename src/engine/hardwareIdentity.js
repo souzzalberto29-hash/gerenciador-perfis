@@ -28,7 +28,7 @@ const pcKey = ({ maker, laptop, scale, screen }) => JSON.stringify([maker, lapto
 /** Confere e copia só os campos conhecidos: numa importação, o conteúdo vem de fora. */
 export function parseSnapshot(value) {
   const { identity, pc, kept_on: keptOn = null } = isObject(value) ? value : {};
-  const { threads, memory, screen, gpu } = isObject(identity) ? identity : {};
+  const { threads, memory, touch, screen, gpu } = isObject(identity) ? identity : {};
   const validScreen = isObject(screen)
     && [screen.width, screen.height, screen.availWidth, screen.availHeight].every((side) => isInt(side, 100, 20000))
     && screen.availWidth <= screen.width && screen.availHeight <= screen.height
@@ -36,6 +36,7 @@ export function parseSnapshot(value) {
   const validGpu = gpu === null || (isObject(gpu) && gpu.maker !== null && isMaker(gpu.maker)
     && [gpu.vendor, gpu.renderer, gpu.architecture].every((text) => typeof text === 'string' && /^[\x20-\x7e]{1,200}$/.test(text)));
   if (!isInt(threads, 1, 256) || !isInt(memory, 1, 1024) || !validScreen || !validGpu
+    || !(touch === undefined || touch === true)
     || !isObject(pc) || !isMaker(pc.maker) || typeof pc.laptop !== 'boolean' || (gpu?.maker ?? null) !== pc.maker
     || !(keptOn === null || (typeof keptOn === 'string' && keptOn.length <= 200))) {
     throw new ValidationError('hardware_identity inválida: use a que veio na exportação do perfil');
@@ -44,6 +45,7 @@ export function parseSnapshot(value) {
     identity: {
       threads,
       memory,
+      ...(touch && { touch }),
       screen: {
         width: screen.width, height: screen.height, availWidth: screen.availWidth, availHeight: screen.availHeight, scale: screen.scale,
       },
@@ -54,7 +56,7 @@ export function parseSnapshot(value) {
   };
 }
 
-const newSnapshot = (seed, pc) => ({ identity: identityFor(seed, pc), pc: { maker: pc.maker, laptop: pc.laptop }, kept_on: null });
+const newSnapshot = (seed, pc, slot) => ({ identity: identityFor(seed, pc, slot), pc: { maker: pc.maker, laptop: pc.laptop }, kept_on: null });
 
 /** O que um site conseguiria notar se a identidade guardada fosse usada neste PC. Vazio = combina. */
 export function findConflicts({ identity, pc: original }, pc) {
@@ -88,16 +90,16 @@ export function parseChoice(choice) {
  */
 export function resolveIdentity(profile, pc, choice) {
   const seed = requireSeed(profile);
-  const saved = profile.hardware_identity;
+  const { hardware_identity: saved, identity_slot: slot } = profile;
   if (!saved || choice === 'adapt') {
-    const snapshot = newSnapshot(seed, pc);
+    const snapshot = newSnapshot(seed, pc, slot);
     return { identity: snapshot.identity, save: snapshot };
   }
   const conflicts = findConflicts(saved, pc);
   if (!conflicts.length || saved.kept_on === pcKey(pc)) return { identity: saved.identity, save: null };
   if (choice === 'keep') return { identity: saved.identity, save: { ...saved, kept_on: pcKey(pc) } };
   if (choice === 'ask') throw new ConflictError(`Este computador ou monitor é diferente do original deste perfil: ${conflicts.join('; ')}.`, 'IDENTITY_CHANGED');
-  return { identity: identityFor(seed, pc), save: null };
+  return { identity: identityFor(seed, pc, slot), save: null };
 }
 
 /** O mesmo, lendo este PC. Só o Clearcote tem identidade; nos outros navegadores não faz nada. */

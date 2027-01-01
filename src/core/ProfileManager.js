@@ -5,6 +5,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.j
 import { logger } from '../utils/logger.js';
 import { parseSnapshot } from '../engine/hardwareIdentity.js';
 import { randomSeed, seedFromExport } from '../engine/seed.js';
+import { isSlot, leastUsedSlot } from '../engine/slots.js';
 import { ProxyStore } from '../proxy/ProxyStore.js';
 import { maskProxy, parseProxy } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
@@ -85,14 +86,15 @@ export class ProfileManager {
     this.#statements = {
       insert: db.prepare(`
         INSERT INTO profiles
-          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, engine, seed, hardware_identity, created_at, updated_at)
+          (id, number, name, proxy_id, userDataDir, fingerprint_config, tags, group_name, notes, engine, seed, hardware_identity, identity_slot, created_at, updated_at)
         VALUES
           (@id, (SELECT COALESCE(MAX(number), 0) + 1 FROM profiles), @name, @proxy_id, @userDataDir,
-           @fingerprint_config, @tags, @group_name, @notes, @engine, @seed, @hardware_identity, @created_at, @updated_at)
+           @fingerprint_config, @tags, @group_name, @notes, @engine, @seed, @hardware_identity, @identity_slot, @created_at, @updated_at)
       `),
       all: db.prepare(`${SELECT} WHERE deleted_at IS NULL ORDER BY profiles.created_at DESC, profiles.rowid DESC`),
       count: db.prepare('SELECT COUNT(*) FROM profiles WHERE deleted_at IS NULL').pluck(),
       byId: db.prepare(`${SELECT} WHERE profiles.id = ? AND deleted_at IS NULL`),
+      identities: db.prepare('SELECT identity_slot, hardware_identity FROM profiles'), // conta também a lixeira
       seedInUse: db.prepare('SELECT 1 FROM profiles WHERE seed = ?').pluck(), // conta também a lixeira
       update: db.prepare(`
         UPDATE profiles
@@ -113,15 +115,16 @@ export class ProfileManager {
    * @param {string} name
    * @param {string|null} proxy "ip:porta" ou "ip:porta:usuario:senha"
    * @param {{ proxy_id?: string, fingerprint_config?: object, tags?: string[], group_name?: string, notes?: string,
-   *   engine?: string, seed?: number, hardware_identity?: object }} options
+   *   engine?: string, seed?: number, hardware_identity?: object, identity_slot?: number|null }} options
    *   proxy_id usa um proxy já cadastrado, no lugar do texto
    *   seed é a identidade desejada; se outro perfil já a usa, ou se faltar, sorteia uma livre
-   *   hardware_identity só vale junto com a semente dela: numa semente sorteada, é descartada
+   *   hardware_identity e identity_slot só valem junto com a semente deles: numa semente sorteada, são descartados
    */
   async createProfile(name, proxy = null, options = {}) {
     const {
-      proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', engine = this.#defaultEngine, seed, hardware_identity = null,
+      proxy_id, fingerprint_config = {}, tags = [], group_name = '', notes = '', engine = this.#defaultEngine, seed, hardware_identity = null, identity_slot = null,
     } = options;
+    if (identity_slot !== null && !isSlot(identity_slot)) throw new ValidationError('identity_slot inválida: use a que veio na exportação do perfil');
     const snapshot = hardware_identity === null ? null : JSON.stringify(parseSnapshot(hardware_identity));
     const id = uuidv4();
     const now = new Date().toISOString();
@@ -149,7 +152,10 @@ export class ProfileManager {
         const chosen = this.#freeSeed(seed);
         const proxyId = findProxyId();
         this.#proxies.assertFreeFor(proxyId);
-        this.#statements.insert.run({ ...row, seed: chosen, hardware_identity: chosen === seed ? snapshot : null, proxy_id: proxyId });
+        const kept = chosen === seed;
+        this.#statements.insert.run({
+          ...row, seed: chosen, hardware_identity: kept ? snapshot : null, identity_slot: kept ? identity_slot : this.#freeSlot(), proxy_id: proxyId,
+        });
       })();
     } catch (error) {
       await fs.rm(folder, { recursive: true, force: true }); // não deixa pasta órfã
@@ -293,10 +299,10 @@ export class ProfileManager {
    */
   async importProfile(jsonData) {
     const data = readImportData(jsonData);
-    const { name, proxy, fingerprint_config, tags, group_name, notes, engine, hardware_identity } = data;
+    const { name, proxy, fingerprint_config, tags, group_name, notes, engine, hardware_identity, identity_slot } = data;
     const seed = seedFromExport(data);
     const profile = await this.createProfile(name, proxy, {
-      fingerprint_config: withoutRemovedFields(fingerprint_config), tags, group_name, notes, engine, seed, hardware_identity,
+      fingerprint_config: withoutRemovedFields(fingerprint_config), tags, group_name, notes, engine, seed, hardware_identity, identity_slot,
     });
     const warnings = [];
     if (seed === undefined) warnings.push('O arquivo não traz a semente nem o id do perfil: ele recebeu uma identidade nova.');
@@ -316,6 +322,12 @@ export class ProfileManager {
   #freeSeed(wanted) {
     const inUse = (seed) => this.#statements.seedInUse.get(seed) !== undefined;
     return wanted === undefined || inUse(wanted) ? randomSeed(inUse) : wanted;
+  }
+
+  #freeSlot() {
+    return leastUsedSlot(this.#statements.identities.all().map((row) => ({
+      ...row, hardware_identity: row.hardware_identity && JSON.parse(row.hardware_identity),
+    })));
   }
 
   #getTrashed(id) {
