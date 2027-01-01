@@ -1,0 +1,27 @@
+# Teste: as modificações abertas do Clearcote 159 entram na base aberta do Chromium 159 para Mac?
+# Não compila nem publica nada, e não usa segredos. Retirar antes de juntar à main.
+name: Motor do Mac, teste de junção
+on:
+  push:
+    branches: [feat/versao-mac]
+    paths: ['.github/workflows/motor-mac-juncao.yml', 'scripts/mac/juntar-motor.sh']
+permissions:
+  contents: read
+jobs:
+  juntar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo rm -rf /usr/local/lib/android /usr/share/dotnet /opt/ghc; df -h /
+      - run: bash scripts/mac/juntar-motor.sh
+        env:
+          WORK: ${{ runner.temp }}/motor
+          OUT: ${{ github.workspace }}/resultado
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: resultado
+          path: resultado
