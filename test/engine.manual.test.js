@@ -2,6 +2,7 @@
  * Modo manual com navegador de verdade. Abre janelas, então só roda com HEADED=1:
  *   HEADED=1 MOTOR_PATH=.../chrome.exe node --test test/engine.manual.test.js
  *
+ * MOTOR_ANTERIOR=.../chrome.exe testa também a troca de versão: o perfil nasce nele e abre no MOTOR_PATH.
  * CHROMIUM_PATH testa também um Chromium comum. Não serve o da pasta do Playwright: ela
  * não dá permissão à sandbox do Windows, e sem automação a sandbox fica ligada.
  */
@@ -141,3 +142,30 @@ for (const options of engines) {
     }
   });
 }
+
+const { MOTOR_ANTERIOR: previous, MOTOR_PATH: current } = process.env;
+test('troca de versão: o perfil do motor anterior abre no novo com login, abas e identidade', { skip: skip || !previous || !current }, async (t) => {
+  const engineAt = (executablePath) => createEngine({ name: 'clearcote', executablePath, language: 'pt-BR' });
+  const dir = await tempDir(t);
+  const before = await visit(engineAt(previous), dir);
+  assert.equal(before.close.clean, true);
+
+  // Mesma porta, sem pedir endereço: a aba e o login só aparecem se vieram da pasta do perfil.
+  const lab = await startLab({ id: 'login', port: before.port });
+  let session;
+  try {
+    session = await engineAt(current).launch(profileIn(dir));
+    const after = await lab.result();
+    assert.notEqual(after.page.userAgent, before.report.page.userAgent);
+    assert.match(after.only.cookie, /lab=login/);
+    assert.equal(after.only.stored, 'login');
+    const identity = ({ page, only }) => [page.canvas, page.canvasTampered, page.webgl, page.hardwareConcurrency, page.deviceMemory, only.audio, only.fonts];
+    assert.deepEqual(identity(after), identity(before.report));
+    assert.equal((await session.close()).clean, true);
+  } finally {
+    await session?.close();
+    lab.close();
+  }
+  // Voltar atrás é recusado com o motivo, em vez de travar.
+  await assert.rejects(engineAt(previous).launch(profileIn(dir)), { code: 'PROFILE_FROM_NEWER_BROWSER' });
+});

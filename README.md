@@ -136,11 +136,11 @@ Só com login, e só aparece quando o servidor liga a venda. O programa manda o 
 
 ## Navegador de cada perfil
 
-A tela oferece só o **Clearcote 158**. O Chromium que vem no programa, o antigo "Padrão", não é mais oferecido, porque os
+A tela oferece só o **Clearcote 159**. O Chromium que vem no programa, o antigo "Padrão", não é mais oferecido, porque os
 sites conseguem perceber que é automatizado.
 
-- **Clearcote 158:** os sites não veem que é automatizado, e cada perfil tem tela,
-  processador, memória e placa de vídeo sorteados uma vez e mantidos. Em troca, recebe correções de segurança com atraso. É baixado uma vez (208 MB), só quando você clica em baixar: no campo
+- **Clearcote 159:** os sites não veem que é automatizado, e cada perfil tem tela,
+  processador, memória e placa de vídeo sorteados uma vez e mantidos. Em troca, recebe correções de segurança com atraso. É baixado uma vez (210 MB), só quando você clica em baixar: no campo
   Navegador ou ao abrir o perfil. Fica em `engines`, dentro da pasta de dados.
 - **Chromium do programa:** continua funcionando para a API, para testes e para os perfis que já o usam. Na edição desses
   perfis ele aparece como "Chromium (só neste perfil)". Em desenvolvimento, `BROWSER_ENGINE=playwright` no `.env` o traz de volta à tela.
@@ -154,7 +154,7 @@ A recomendação vale só para perfil novo criado pela tela, no Windows e sem `B
 `POST /profiles` sem `engine` continua criando no Chromium do programa, que é o que aceita automação.
 A tela avisa quando o Clearcote estiver 6 versões ou mais atrás do Chromium do programa.
 
-Um perfil já usado no Chromium (161) não abre no 158, que é mais antigo: crie um perfil novo.
+Um perfil já usado no Chromium (161) não abre no 159, que é mais antigo: crie um perfil novo.
 Um que nunca foi aberto pode passar para o Clearcote, ao editar.
 
 Na API, `engine` aceita `playwright` ou `clearcote`, e `engine_version` mostra a última versão que abriu o perfil.

@@ -20,6 +20,17 @@ as pastas que o outro usou, com os logins.
 
 Três regras são novas e só foram medidas no Clearcote e no Chrome. O Chrome tem uma a menos porque o fuso não é pedido a ele.
 
+## Do 158 para o 159 (medido em 01/01/2027)
+
+- Os mesmos dois perfis, nos dois motores: 48 de 51 regras em ambos, com as mesmas três falhas. Fora o número da versão, nada
+  que o laboratório lê mudou: placa, tela, canvas, WebGL, áudio e fontes são iguais. O Chrome real fez 50 de 50.
+- A marca e a ordem das versões são as do Chrome 159. Só o fim do número difere (`.112` aqui, `.113` no Chrome deste PC).
+- Um perfil usado no 158 abre no 159 com login, abas e identidade. Depois disso, não volta ao 158.
+- O WebGPU continua incompleto. O Clearcote confirmou a causa e prometeu corrigir na próxima versão
+  ([issue 78](https://github.com/clearcotelabs/clearcote-browser/issues/78)).
+
+As medições abaixo que citam o 158 não foram repetidas, a não ser onde está escrito.
+
 ## Identidade do perfil
 
 Sai da semente do perfil (coluna `seed`), pelas tabelas congeladas de `identity.js`, e não do sorteio do Clearcote, que pode
@@ -124,12 +135,12 @@ linhas da tabela e assinaturas diferentes entre sementes. Até lá, fazer isso p
 
 ## Segurança e confiança
 
-- Está no 158 enquanto o Chrome já está no 159: **recebe correções de segurança com atraso**. É uma versão de testes
-  (`v0.1.0-pre.27`), de um projeto pequeno.
+- No 159 desde 01/01/2027, como o Chrome, mas **recebe correções de segurança com atraso**. É uma versão de testes
+  (`v0.1.0-pre.28`), de um projeto pequeno.
 - Parado, não fez contato externo em 25 segundos de medição.
 - A assinatura GPG do pacote foi conferida com a chave publicada pelo projeto. O programa confere o SHA-256 do
-  `clearcote-158.0.8127.107-windows-x64.zip` antes de instalar:
-  `29f76d1b510ab728084f69bff1e0679b3e5ca57a86c4c245c3fc34d7f10d206e`
+  `clearcote-159.0.8154.112-windows-x64.zip` antes de instalar:
+  `7d06048bf58744cee9be9ef9141f72c44034592a148f6a1c5fb4500a9be61cb1`
 - O Clearcote licenciado, mais novo, não pode ser repassado a clientes. A biblioteca `clearcote-profiles` é GPL-3: não embutir.
 
 ## Usar
@@ -137,7 +148,7 @@ linhas da tabela e assinaturas diferentes entre sementes. Até lá, fazer isso p
 ```js
 const engine = createEngine({
   name: 'clearcote', // ou 'playwright' (padrão) ou 'chromium-manual'
-  executablePath, version: '158.0.8127.107', language: 'pt-BR',
+  executablePath, version: '159.0.8154.112', language: 'pt-BR',
 });
 new BrowserLauncher({ engine });
 ```
@@ -145,11 +156,11 @@ new BrowserLauncher({ engine });
 - O navegador é escolhido em cada perfil. No `.env`, `BROWSER_ENGINE` define o dos perfis novos e
   `BROWSER_ENGINE_PATH` usa um motor já baixado, sem download.
 - **Trocar a versão do Clearcote:** confira a assinatura GPG, altere `release.js` e o SHA-256 acima, rode os testes com
-  `HEADED=1` e `npm run check:external`, e publique o programa com a `version` maior. O robô `vigia-clearcote` avisa quando sai
+  `HEADED=1` e `MOTOR_ANTERIOR` (abre no novo um perfil do anterior) e `npm run check:external`, e publique o programa com a `version` maior. O robô `vigia-clearcote` avisa quando sai
   uma. A pasta leva o número da versão: um pacote refeito com o **mesmo número** não substitui o já baixado.
 - Se a versão do programa ainda não foi baixada, os perfis abrem na anterior (`EngineInstaller.installed()`).
 - O fechamento espera até 60 s antes de forçar: com o PC sobrecarregado já levou 34 s.
-- **Perfis já usados no Chromium 161 não abrem no 158**, que é mais antigo: a janela trava. O aplicativo recusa com
+- **Perfis já usados no Chromium 161 não abrem no 159**, que é mais antigo: a janela trava. O aplicativo recusa com
   `PROFILE_FROM_NEWER_BROWSER`. O login não se perde; ele volta ao reabrir no navegador antigo.
 - No modo manual não há contexto do Playwright: `getContext()` responde `NO_AUTOMATION`, e `npm run check` não funciona nele.
 - A semente vai junto na exportação. Importar mantém a identidade; se outro perfil daqui já a usa, inclusive na lixeira, a
