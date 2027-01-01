@@ -1,0 +1,40 @@
+name: Motor do Mac, uma parte
+on:
+  workflow_call:
+    inputs:
+      etapa: { required: true, type: string }
+      parte: { required: true, type: string }
+    outputs:
+      estado:
+        value: ${{ jobs.parte.outputs.estado }}
+permissions:
+  contents: read
+jobs:
+  parte:
+    runs-on: macos-26
+    timeout-minutes: 355
+    outputs:
+      estado: ${{ steps.etapa.outputs.estado }}
+    steps:
+      - run: echo "INICIO=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+        with: { path: ads, persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - name: Ferramentas
+        run: bash ads/scripts/mac/motor.sh ferramentas
+      - if: inputs.etapa == 'montar'
+        uses: actions/download-artifact@v4
+        with: { name: andamento, path: andamento }
+      - name: ${{ inputs.etapa }}
+        id: etapa
+        run: bash ads/scripts/mac/motor.sh ${{ inputs.etapa }}
+      - if: steps.etapa.outputs.estado == 'continua'
+        uses: actions/upload-artifact@v4
+        with: { name: andamento, path: andamento, overwrite: true, retention-days: 3, compression-level: 0 }
+      - if: steps.etapa.outputs.estado == 'pronto'
+        uses: actions/upload-artifact@v4
+        with: { name: motor-mac-arm64, path: pronto, retention-days: 30, compression-level: 0 }
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: "registro-${{ inputs.parte }}", path: registro, overwrite: true, retention-days: 14 }

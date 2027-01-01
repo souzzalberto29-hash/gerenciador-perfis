@@ -1,0 +1,68 @@
+# Monta o nosso navegador para Mac (chip Apple) com código aberto: base ungoogled-chromium-macos 159 e
+# modificações do Clearcote 159. Não usa segredos e não publica: o resultado fica anexado à execução.
+# Cada tarefa do GitHub dura no máximo 6 horas, por isso a montagem continua de uma parte para a outra.
+# Retirar antes de juntar à main.
+name: Motor do Mac, montagem
+on:
+  push:
+    branches: [feat/versao-mac]
+    paths: ['.github/workflows/motor-mac-montar.yml', '.github/workflows/motor-mac-parte.yml', 'scripts/mac/motor.sh']
+permissions:
+  contents: read
+concurrency:
+  group: motor-mac
+  cancel-in-progress: true
+jobs:
+  parte0:
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: preparar, parte: '0' }
+  parte1:
+    needs: parte0
+    if: needs.parte0.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '1' }
+  parte2:
+    needs: parte1
+    if: needs.parte1.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '2' }
+  parte3:
+    needs: parte2
+    if: needs.parte2.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '3' }
+  parte4:
+    needs: parte3
+    if: needs.parte3.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '4' }
+  parte5:
+    needs: parte4
+    if: needs.parte4.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '5' }
+  parte6:
+    needs: parte5
+    if: needs.parte5.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '6' }
+  parte7:
+    needs: parte6
+    if: needs.parte6.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '7' }
+  parte8:
+    needs: parte7
+    if: needs.parte7.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '8' }
+  parte9:
+    needs: parte8
+    if: needs.parte8.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '9' }
+  parte10:
+    needs: parte9
+    if: needs.parte9.outputs.estado == 'continua'
+    uses: ./.github/workflows/motor-mac-parte.yml
+    with: { etapa: montar, parte: '10' }
