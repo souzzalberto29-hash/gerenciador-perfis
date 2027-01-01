@@ -4,11 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Ads Profiles</title>
+  <script src="appearance.js"></script>
   <link rel="stylesheet" href="style.css">
   <script type="module" src="app.js"></script>
   <script type="module" src="account.js"></script>
   <script type="module" src="support.js"></script>
   <script type="module" src="update.js"></script>
+  <script type="module" src="appearanceDialog.js"></script>
 </head>
 <body>
   <aside>
@@ -19,6 +21,7 @@
       <button type="button" data-view="proxies" aria-pressed="false" title="Proxies"><svg class="icon" aria-hidden="true"><use href="icons.svg#globe"/></svg><span>Proxies</span></button>
       <button type="button" data-view="backup" aria-pressed="false" title="Backup"><svg class="icon" aria-hidden="true"><use href="icons.svg#backup"/></svg><span>Backup</span></button>
       <button id="support-open" type="button" title="Suporte" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#support"/></svg><span>Suporte</span></button>
+      <button id="appearance-open" type="button" title="Tema"><svg class="icon" aria-hidden="true"><use href="icons.svg#palette"/></svg><span>Tema</span></button>
     </nav>
     <dl class="usage">
       <div><dt>Perfis</dt><dd id="total">-</dd></div>
@@ -335,6 +338,20 @@
         <button type="button" data-close>Fechar janela</button>
         <button type="submit" class="primary">Enviar</button>
       </div>
+    </form>
+  </dialog>
+
+  <dialog id="appearance" aria-labelledby="appearance-title">
+    <form id="appearance-form">
+      <h2 id="appearance-title">Tema</h2>
+      <div class="choices" role="radiogroup" aria-labelledby="appearance-title">
+        <label><input type="radio" name="theme" value="light"> Claro</label>
+        <label><input type="radio" name="theme" value="dark"> Escuro</label>
+        <label><input type="radio" name="theme" value="system"> Igual ao Windows</label>
+      </div>
+      <p class="muted">Muda só este programa, neste computador. Os sites abertos nos perfis não mudam.</p>
+      <p id="appearance-error" class="error" role="alert" hidden></p>
+      <div class="actions"><button type="submit" class="primary">Pronto</button></div>
     </form>
   </dialog>
 

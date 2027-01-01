@@ -4,6 +4,7 @@ import { createAccountBackend } from './account/accountServer.js';
 import { createApp } from './api/app.js';
 import { BackupService } from './backup/BackupService.js';
 import { ProfileLocks } from './backup/ProfileLocks.js';
+import { Appearance } from './core/Appearance.js';
 import { AppSettings } from './core/AppSettings.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
@@ -44,6 +45,7 @@ async function createBackend(config) {
     getEngine: (name) => engines.get(name),
   });
   const settings = new AppSettings(path.dirname(config.dbPath));
+  const appearance = config.appearance ?? new Appearance(path.dirname(config.dbPath), config.onAppearance);
   const proxyService = new ProxyService({
     store: proxyStore, settings, browserLauncher, lookupUrl: config.ipLookupUrl, pingUrl: config.proxyPingUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage, copyText: config.copyText,
@@ -56,7 +58,7 @@ async function createBackend(config) {
     company: config.company, assertRoom: () => profileManager.assertRoom(),
   });
   await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
-  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, settings, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, settings, db, allowedOrigins: config.allowedOrigins, updates: config.updates, appearance, readPc: config.readPc });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
