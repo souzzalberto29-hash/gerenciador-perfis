@@ -1,0 +1,95 @@
+# Investigação da versão para Mac. Só roda neste ramo, sem segredos, e não publica nem guarda nenhum programa.
+name: Sonda Mac
+on:
+  push:
+    branches: [feat/versao-mac]
+    paths: ['.github/workflows/sonda-mac.yml', 'scripts/mac/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonda-mac
+  cancel-in-progress: true
+
+jobs:
+  motor:
+    runs-on: macos-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - name: Baixa e confere o motor gratuito (só para teste interno)
+        env:
+          ARQUIVO: clearcote-150.0.7871.114-macos-arm64.zip
+          HASH: 04493686efd16015c383cba7b1e8625e2297c1861944e050d9a2435cd26bb75c
+        run: |
+          node -e '
+            const { pipeline } = require("node:stream/promises");
+            const url = "https://github.com/clearcotelabs/clearcote-browser/releases/download/v0.1.0-pre.24/" + process.env.ARQUIVO;
+            fetch(url).then((r) => pipeline(r.body, require("node:fs").createWriteStream("motor.zip")));'
+          echo "$HASH  motor.zip" | shasum -a 256 -c
+          mkdir motor && ditto -x -k motor.zip motor && ls motor
+          echo "--- marca de download da internet:"; xattr -r motor | sort | uniq -c | head || true
+          echo "--- assinatura:"; codesign -dv --verbose=2 motor/Chromium.app 2>&1 || true
+          codesign --verify --deep --strict motor/Chromium.app 2>&1 || true
+          echo "--- programas que teríamos de assinar:"
+          find motor/Chromium.app -type f -perm +111 -exec file {} + | grep -c Mach-O || true
+          du -sh motor/Chromium.app
+      - run: node scripts/mac/sonda-motor.js "$PWD/motor/Chromium.app/Contents/MacOS/Chromium"
+      - run: security list-keychains; security dump-keychain 2>/dev/null | grep -i "safe storage" || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: motor, path: sonda }
+
+  testes:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: npm run setup
+      - name: Testes atuais, sem adaptar nada
+        run: |
+          mkdir sonda
+          node --test --test-timeout=90000 --test-reporter=tap > sonda/testes.txt 2>&1 || true
+          grep -E "^# (tests|pass|fail|cancelled|skipped)" sonda/testes.txt
+          grep -E "^ *not ok" sonda/testes.txt | head -80 || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: testes, path: sonda }
+
+  aplicativo:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with: { node-version: 24 }
+      - run: npm ci
+      - run: node scripts/prepare-browser.js
+      - run: npx electron-builder --mac dir zip dmg --arm64 --publish never
+      - name: Abre o aplicativo montado
+        run: |
+          mkdir sonda
+          ls -lh dist | tee sonda/dist.txt
+          app=$(ls -d dist/mac-arm64/*.app)
+          codesign -dv "$app" 2>&1 || true
+          codesign --force --deep --sign - "$app"
+          dados=$(mktemp -d)
+          "$app/Contents/MacOS/Ads Profiles" --user-data-dir="$dados" > sonda/saida.txt 2>&1 &
+          pid=$!
+          sleep 25
+          screencapture -x sonda/aplicativo.png || true
+          if kill -0 $pid; then echo "continua aberto"; else echo "fechou sozinho"; fi
+          find "$dados" -name app.log -exec cat {} + | tee sonda/app.log
+          kill $pid || true
+          tail -20 sonda/saida.txt
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: aplicativo, path: sonda }
