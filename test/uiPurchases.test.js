@@ -73,7 +73,10 @@ test('tela: comprar, pagar, receber, renovar e avisos', async (t) => {
   await shot('atraso-3-chegou');
   await row.getByText('Comprada aqui, vence em').waitFor();
   await row.getByText(evil).waitFor();
-  assert.ok(await row.getByRole('button', { name: 'Apagar' }).isDisabled());
+  await click('Mais opções', row);
+  assert.ok(await page.locator('#proxy-menu').getByRole('button', { name: 'Apagar' }).isDisabled());
+  await shot('compra-4-menu');
+  await page.keyboard.press('Escape');
   await page.locator('#expiring-proxies').getByText('clique em Renovar').waitFor();
   await shot('compra-4-lista');
   await click('Perfis', page.locator('nav'));

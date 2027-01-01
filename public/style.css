@@ -146,7 +146,6 @@ small { color: var(--muted); font-weight: 400; }
 .bad { color: var(--danger); font-size: 13px; }
 #proxy-rows td { vertical-align: top; }
 #proxy-rows td.test, #proxy-rows td.users { max-width: 230px; }
-#proxy-rows .actions { flex-wrap: wrap; min-width: 250px; }
 
 /* Compra de proxy */
 #pix-amount { margin: 8px 0 14px; font-size: 26px; font-weight: 600; }

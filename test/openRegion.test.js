@@ -131,7 +131,8 @@ test('falha só do serviço: usa os últimos dados; sem nenhum, recusa e explica
 
 test('pedidos ao mesmo tempo: um teste por proxy, sem abrir duas vezes nem passar do limite', async (t) => {
   const fake = await startFakeProxy(t, GERMANY);
-  const { launched, create, open, browserLauncher } = await start(t, { maxConcurrentBrowsers: 2 });
+  const { api, launched, create, open, browserLauncher } = await start(t, { maxConcurrentBrowsers: 2 });
+  await api('PUT', '/settings', { shared_ip: 'warn' }); // os três dividem o proxy de propósito
   const [a, b, c] = [await create('A', fake.text), await create('B', fake.text), await create('C', fake.text)];
   const results = await Promise.all([a.id, a.id, b.id, c.id].map((id) => open(id)));
   assert.deepEqual(results.sort(), ['BROWSER_LIMIT_REACHED', 'PROFILE_ALREADY_OPEN', 'open', 'open']);

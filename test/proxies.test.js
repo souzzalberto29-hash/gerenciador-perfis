@@ -237,6 +237,7 @@ test('rotação: bloqueada com o perfil aberto, e o link nunca aparece', async (
 
   const fake = await startFakeProxy(t);
   const { api, dir, profileManager, proxyStore } = await startBackend(t, { proxyTimeoutMs: 1500 });
+  await api('PUT', '/settings', { shared_ip: 'warn' }); // dois perfis dividem o proxy de propósito
   const seen = [];
   const call = async (...args) => { const res = await api(...args); seen.push(res.body); return res; };
   const profile = await profileManager.createProfile('A', `${fake.text}:maria:senha-secreta`);

@@ -59,7 +59,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 |---|---|
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
-| `GET /settings` e `PUT /settings` | `shared_ip`: `warn` avisa quando o IP é repetido, `block` não abre o perfil |
+| `GET /settings` e `PUT /settings` | `shared_ip`: `block` (padrão) não abre o perfil quando o proxy dele sai por um IP repetido, `warn` só avisa. Perfil sem proxy só recebe o aviso |
 | `PUT /appearance` | tema (`theme`: `light`, `dark` ou `system`) deste computador; funciona sem login |
 | `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
@@ -175,7 +175,7 @@ consulta falhar, valem os dados do último teste. `POST /profiles/:id/open` pode
 | `PROXY_EXPIRED` | o proxy comprado aqui venceu, e o IP não volta |
 | `COUNTRY_CHANGED` | o país mudou; envie `{ "force": true }` para abrir mesmo assim |
 | `IP_SHARED` | outro perfil sai pelo mesmo IP; só com `{ "shared_ip": "ask" }`, que é o que a tela envia |
-| `IP_SHARED_BLOCKED` | o mesmo, com a opção de não abrir ligada em `/settings` |
+| `IP_SHARED_BLOCKED` | o mesmo, num perfil com proxy e com a opção de não abrir ligada em `/settings` (vem ligada) |
 | `IP_LOOKUP_FAILED` | o serviço de consulta falhou e não há teste anterior |
 
 Com o perfil aberto, o proxy é conferido a cada 5 minutos. Se falhar 2 vezes seguidas, a tela avisa e

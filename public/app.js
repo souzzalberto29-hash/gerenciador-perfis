@@ -5,7 +5,7 @@ import { loadProxies, proxyName, refreshProxies, showProxiesDown } from './proxi
 import { refreshPurchases, renewProxy } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { askSharedIp } from './sharedIpDialog.js';
-import { $, actionsCell, api, button, cell, icon, onSubmit, replaceRows, showError, splitTags } from './ui.js';
+import { $, actionsCell, api, button, cell, icon, moreButton, onSubmit, replaceRows, showError, showMenu, splitTags } from './ui.js';
 
 const REFRESH_MS = 3000;
 const STATUS_LABEL = { closed: 'Fechado', opening: 'Abrindo...', open: 'Aberto', closing: 'Fechando...' };
@@ -112,10 +112,7 @@ function row(profile) {
     ? button('Abrir', 'open', { disabled, className: 'primary' })
     : button('Fechar', 'close', { disabled });
   toggle.prepend(icon(profile.status === 'closed' ? 'play' : 'close'), ' ');
-  const more = button('', 'menu', { className: 'square plain' });
-  more.setAttribute('aria-label', 'Mais opções');
-  more.append(icon('more'));
-  const operation = actionsCell(toggle, more);
+  const operation = actionsCell(toggle, moreButton());
   operation.className = 'operation';
 
   const id = cell(profile.id.slice(0, 8), 'id muted');
@@ -290,7 +287,7 @@ async function openOrRenew(profile, questions) {
 
 /** IP repetido, abrindo um perfil só: dá para ir direto trocar o proxy. */
 async function askShared(profile, error) {
-  const answer = await askSharedIp(profile.name, error.message, { blocked: error.code === 'IP_SHARED_BLOCKED' });
+  const answer = await askSharedIp(profile.name, error.message, { blocked: error.code === 'IP_SHARED_BLOCKED', bare: !profile.proxy_id });
   if (answer === 'change') await openEditor(profile.id);
   return answer === 'open';
 }
@@ -388,14 +385,9 @@ form.addEventListener('submit', async (event) => {
 
 /** Um menu só, fora da tabela: assim ele continua aberto quando a lista se atualiza. */
 function openMenu(target, profile) {
-  const menu = $('row-menu');
   menuId = profile.id;
   updateMenu();
-  menu.showPopover();
-  const box = target.getBoundingClientRect();
-  menu.style.left = `${Math.max(8, box.right - menu.offsetWidth)}px`;
-  menu.style.top = `${Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - 8)}px`;
-  menu.querySelector('button').focus();
+  showMenu($('row-menu'), target);
 }
 
 $('rows').addEventListener('click', (event) => {
@@ -441,7 +433,7 @@ $('bulk-open').addEventListener('click', () => {
   let accepted = null; // IP repetido: a primeira resposta vale para os outros
   const askSharedOnce = async (profile, error) => {
     if (error.code === 'IP_SHARED_BLOCKED') throw error;
-    accepted ??= (await askSharedIp(profile.name, error.message, { many: selected.size > 1 })) === 'open';
+    accepted ??= (await askSharedIp(profile.name, error.message, { bare: !profile.proxy_id, many: selected.size > 1 })) === 'open';
     if (!accepted) throw new Error(`não foi aberto. ${error.message}`);
     return true;
   };

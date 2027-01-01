@@ -1,4 +1,4 @@
-import { $, actionsCell, api, button, cell, onSubmit, replaceRows, showError, splitTags } from './ui.js';
+import { $, actionsCell, api, button, cell, icon, moreButton, onSubmit, replaceRows, showError, showMenu, splitTags } from './ui.js';
 
 /** O servidor testa 4 por vez. Com 3 daqui, sobra conexão para o resto da tela. */
 const TEST_WORKERS = 3;
@@ -12,7 +12,9 @@ let proxies = [];
 let lastSnapshot = '';
 let editing = null;
 let testingAll = false;
-/** id do proxy que acabou de ser copiado: o botão dele avisa por alguns segundos */
+/** id do proxy com o menu aberto */
+let menuId = null;
+/** id do proxy que acabou de ser copiado: o menu avisa e fecha sozinho */
 let copied = null;
 let copiedTimer;
 /** Cópias do banco com senhas em texto puro, como a tela mostrou por último. */
@@ -64,15 +66,35 @@ function testCell(proxy) {
     rotated && { text: 'IP girado depois do teste. Teste de novo.', className: 'bad' });
 }
 
+const isActive = ({ purchase }) => Boolean(purchase && !purchase.expired);
+
+/** O proxy pode começar um teste, ou ser apagado, com o menu dele aberto. */
+function updateMenu() {
+  const proxy = proxies.find((p) => p.id === menuId);
+  const disabled = !proxy || busy.has(menuId);
+  const item = (action) => $('proxy-menu').querySelector(`[data-action="${action}"]`);
+  item('copy').textContent = copied && copied === menuId ? 'Copiado' : 'Copiar proxy';
+  item('rotate').hidden = !proxy?.has_rotation_url;
+  for (const action of ['rotate', 'edit']) item(action).disabled = disabled;
+  item('delete').disabled = disabled || proxy.profiles.length > 0 || isActive(proxy);
+}
+
 function row(proxy) {
   const tr = document.createElement('tr');
   tr.dataset.id = proxy.id;
-  const disabled = busy.has(proxy.id);
   const { purchase } = proxy;
-  const active = purchase && !purchase.expired;
+  const active = isActive(proxy);
   const exit = proxy.last_ip
     ? [{ text: proxy.last_ip }, { text: [proxy.last_country, proxy.last_timezone].filter(Boolean).join(', ') || 'País não informado', className: 'muted' }]
     : [{ text: 'Desconhecida', className: 'muted' }];
+  const testButton = button('Testar', 'test', { disabled: busy.has(proxy.id), className: 'primary' });
+  testButton.prepend(icon('refresh'), ' ');
+  const operation = actionsCell(
+    ...(active ? [button('Renovar', 'renew')] : []), // quem responde é o purchases.js
+    testButton,
+    moreButton(),
+  );
+  operation.className = 'operation';
   tr.append(
     lines('name', { text: proxy.name || 'Sem apelido', className: proxy.name ? '' : 'muted' }, { text: proxy.address, className: 'proxy' },
       purchase && { text: `Comprada aqui, ${active ? 'vence' : 'venceu'} em ${new Date(purchase.expires_at).toLocaleDateString('pt-BR', { timeZone: 'UTC' })}`, className: active ? 'muted' : 'bad' },
@@ -84,15 +106,7 @@ function row(proxy) {
     testCell(proxy),
     lines('users', { text: proxy.profiles.map((p) => p.name).join(', ') || 'Nenhum', className: proxy.profiles.length ? '' : 'muted' },
       ...proxy.alerts.map((alert) => ({ text: alert.message, className: 'bad' }))),
-    actionsCell(
-      button('Testar', 'test', { disabled, className: 'primary' }),
-      ...(proxy.has_rotation_url ? [button('Girar IP', 'rotate', { disabled })] : []),
-      ...(active ? [button('Renovar', 'renew')] : []), // quem responde é o purchases.js
-      button(copied === proxy.id ? 'Copiado' : 'Copiar proxy', 'copy'),
-      button('Perfis', 'users'),
-      button('Editar', 'edit', { disabled }),
-      button('Apagar', 'delete', { disabled: disabled || proxy.profiles.length > 0 || active, className: 'danger' }),
-    ),
+    operation,
   );
   return tr;
 }
@@ -103,6 +117,7 @@ function visibleProxies() {
 }
 
 function render() {
+  updateMenu();
   const visible = visibleProxies();
   replaceRows($('proxy-rows'), visible.slice(0, MAX_ROWS).map(row));
   const alerts = proxies.filter((p) => p.alerts.length).length;
@@ -165,11 +180,15 @@ async function runOnProxy(id, label, action) {
 const test = (id) => runOnProxy(id, 'Testando...', () => api('POST', `/proxies/${id}/test`));
 
 async function copy(id) {
-  if (!(await run(() => api('POST', `/proxies/${id}/copy`)))) return;
+  if (!(await run(() => api('POST', `/proxies/${id}/copy`)))) return $('proxy-menu').hidePopover(); // o erro está no topo
   copied = id;
-  render();
+  updateMenu();
   clearTimeout(copiedTimer);
-  copiedTimer = setTimeout(() => { copied = null; render(); }, 3000);
+  copiedTimer = setTimeout(() => {
+    copied = null;
+    if (menuId === id) $('proxy-menu').hidePopover();
+    updateMenu();
+  }, 1500);
 }
 
 /** Testa o que está na lista. Para sozinho se o serviço de consulta falhar. */
@@ -268,13 +287,24 @@ onSubmit(usersForm, async () => {
 });
 
 $('proxy-rows').addEventListener('click', (event) => {
+  const target = event.target.closest('button');
+  const id = target?.closest('tr').dataset.id;
+  if (target?.dataset.action === 'test') test(id);
+  else if (target?.dataset.action === 'menu') {
+    menuId = id;
+    updateMenu();
+    showMenu($('proxy-menu'), target);
+  }
+});
+
+$('proxy-menu').addEventListener('click', (event) => {
   const action = event.target.closest('button')?.dataset.action;
-  if (!action || action === 'renew') return;
-  const { id } = event.target.closest('tr').dataset;
+  const id = menuId;
   const proxy = proxies.find((p) => p.id === id);
-  if (action === 'test') test(id);
-  else if (action === 'copy') copy(id);
-  else if (action === 'rotate') runOnProxy(id, 'Girando o IP...', () => api('POST', `/proxies/${id}/rotate`));
+  if (!action || !proxy) return;
+  if (action === 'copy') return copy(id); // fica aberto para mostrar "Copiado"
+  $('proxy-menu').hidePopover();
+  if (action === 'rotate') runOnProxy(id, 'Girando o IP...', () => api('POST', `/proxies/${id}/rotate`));
   else if (action === 'edit') openProxyEditor(proxy);
   else if (action === 'users') run(() => openUsers(proxy));
   else if (confirm(`Apagar o proxy ${proxyName(proxy)}?`)) runOnProxy(id, 'Apagando...', () => api('DELETE', `/proxies/${id}`));

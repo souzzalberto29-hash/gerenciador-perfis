@@ -124,9 +124,12 @@ export class ProxyService {
     logger.info('Mudança de país confirmada', { id, from: before, to: now });
   }
 
-  /** Dois perfis no mesmo IP podem ser ligados pelos sites. Sem proxy, o IP é o da internet do PC. */
+  /**
+   * Dois perfis no mesmo IP podem ser ligados pelos sites. Sem proxy, o IP é o da internet do PC:
+   * aí só avisa, senão quem ainda não tem proxy não abriria o segundo perfil.
+   */
   #checkSharedIp(profile, proxy, ask) {
-    const blocked = this.#settings?.get().shared_ip === 'block';
+    const blocked = Boolean(proxy) && this.#settings?.get().shared_ip === 'block';
     if (!blocked && !ask) return;
     const exits = new Set(proxy ? this.#store.sameExit(proxy.id) : [null]);
     const isOpen = ({ id }) => this.#launcher.isOpen(id);
