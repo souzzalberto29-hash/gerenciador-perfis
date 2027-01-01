@@ -1,6 +1,6 @@
 {
   "name": "gerenciador-perfis",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Ads Profiles: perfis de navegador isolados",
   "private": true,
   "type": "module",

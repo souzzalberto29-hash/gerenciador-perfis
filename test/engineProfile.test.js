@@ -19,7 +19,8 @@ import { isOutdated, OUTDATED_MAJORS, readProgramVersion } from '../src/engine/v
 import { startTestBackend } from './helpers.js';
 
 const windowsOnly = process.platform !== 'win32';
-const VERSION = '158.0.8127.107';
+const VERSION = RELEASE.version;
+const MAJOR = Number(VERSION.split('.')[0]);
 
 async function tempDir(t, name = 'motor-') {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), name));
@@ -170,8 +171,8 @@ test('recomendado: só na tela, só no Windows, e BROWSER_ENGINE manda', async (
 test('aviso de versão: compara com o Chromium do programa, sem internet', async (t) => {
   t.mock.method(globalThis, 'fetch', () => assert.fail('não pode consultar a internet'));
   assert.match(await readProgramVersion(), /^\d+\.\d+\.\d+\.\d+$/);
-  assert.equal(isOutdated(VERSION, `${158 + OUTDATED_MAJORS - 1}.0.1.1`), false);
-  assert.equal(isOutdated(VERSION, `${158 + OUTDATED_MAJORS}.0.1.1`), true);
+  assert.equal(isOutdated(VERSION, `${MAJOR + OUTDATED_MAJORS - 1}.0.1.1`), false);
+  assert.equal(isOutdated(VERSION, `${MAJOR + OUTDATED_MAJORS}.0.1.1`), true);
   assert.equal(isOutdated(VERSION, null), false);
   const installer = new EngineInstaller({ dir: await tempDir(t) });
   const status = await createEngineCatalog({ installer, programVersion: '170.0.1.1' }).status();
@@ -432,7 +433,7 @@ test('tela: fora do Windows só existe o Chromium; motor muito atrasado avisa', 
   await goto();
   await row('Importado').getByText('Clearcote, muito atrasado').waitFor();
   await edit('Importado');
-  await page.getByText('muito atrasado (158; o Chromium já está no 170)').waitFor();
+  await page.getByText(`muito atrasado (${MAJOR}; o Chromium já está no 170)`).waitFor();
   await shot('atrasado');
 });
 
@@ -529,7 +530,7 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   await page.getByLabel('Nome', { exact: true }).fill('Novo');
   assert.equal(await field.inputValue(), 'clearcote');
   const download = page.getByRole('button', { name: 'Baixar navegador' });
-  assert.deepEqual(await options(), ['Clearcote 158 (recomendado)']); // o Chromium não é oferecido
+  assert.deepEqual(await options(), [`Clearcote ${MAJOR} (recomendado)`]); // o Chromium não é oferecido
   await shot('motor-falta');
   await download.click();
   await page.getByText('não é o original e foi apagado').waitFor();
@@ -547,7 +548,7 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
 
   // Editar outro campo mantém o navegador, e a edição também não oferece o Chromium.
   await edit('Novo');
-  assert.deepEqual(await options(), ['Clearcote 158']);
+  assert.deepEqual(await options(), [`Clearcote ${MAJOR}`]);
   await page.getByLabel('Tags').fill('x');
   await save();
   await closed();
@@ -567,7 +568,7 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   // Nunca aberto: salvar outro campo não troca, e passar para o Clearcote é possível e não tem volta.
   await edit('Virgem');
   assert.equal(await field.inputValue(), 'playwright');
-  assert.deepEqual(await options(), ['[Chromium (só neste perfil)]', 'Clearcote 158']);
+  assert.deepEqual(await options(), ['[Chromium (só neste perfil)]', `Clearcote ${MAJOR}`]);
   await shot('motor-virgem');
   await page.getByLabel('Tags').fill('y');
   await save();
@@ -579,13 +580,13 @@ test('tela: escolher o navegador, baixar e ver os avisos', { skip: windowsOnly }
   await closed();
   assert.equal(engineOf('Virgem'), 'clearcote');
   await edit('Virgem');
-  assert.deepEqual(await options(), ['Clearcote 158']);
+  assert.deepEqual(await options(), [`Clearcote ${MAJOR}`]);
   await page.getByRole('button', { name: 'Cancelar' }).click();
   await closed();
 
   // Trocado antes, quando a tela deixava: os logins estão no Chromium, e dá para voltar.
   await edit('Trocado');
-  await page.getByText('Atenção: este perfil já foi usado no Chromium (161) e não abre no 158').waitFor();
+  await page.getByText(`Atenção: este perfil já foi usado no Chromium (161) e não abre no ${MAJOR}`).waitFor();
   await field.selectOption({ label: 'Chromium (só neste perfil)' });
   await save();
   await closed();
