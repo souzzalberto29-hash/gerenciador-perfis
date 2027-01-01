@@ -7,7 +7,7 @@ import { Appearance, APPEARANCE_FILE } from '../src/core/Appearance.js';
 import { startFakeAccounts } from './fakeAccounts.js';
 import { startTestBackend } from './helpers.js';
 
-const DEFAULT = { theme: 'light', accent: 'blue' };
+const DEFAULT = { theme: 'light' };
 
 /** Contraste entre duas cores do style.css, pela conta da WCAG. */
 function contrast([front, back]) {
@@ -24,26 +24,25 @@ function contrast([front, back]) {
   return (high + 0.05) / (low + 0.05);
 }
 
-test('aparência: começa clara e azul, aceita só o que existe e fica guardada', async (t) => {
+test('aparência: começa clara, aceita só o que existe e fica guardada', async (t) => {
   const seen = [];
   const { api, dir, url } = await startTestBackend(t, { onAppearance: (value) => seen.push(value) });
   const script = async () => (await fetch(`${url}/appearance.js`)).text();
-  assert.match(await script(), /"theme":"light","accent":"blue"/);
-  for (const body of [{ theme: 'roxo' }, { accent: '#fff' }, { theme: null }]) {
+  assert.match(await script(), /"theme":"light"/);
+  for (const body of [{ theme: 'roxo' }, {}, { theme: null }]) {
     assert.equal((await api('PUT', '/appearance', body)).status, 400);
   }
-  assert.deepEqual((await api('PUT', '/appearance', { theme: 'dark' })).body, { theme: 'dark', accent: 'blue' });
-  assert.deepEqual((await api('PUT', '/appearance', { accent: 'green' })).body, { theme: 'dark', accent: 'green' });
-  assert.match(await script(), /"theme":"dark","accent":"green"/);
+  assert.deepEqual((await api('PUT', '/appearance', { theme: 'dark' })).body, { theme: 'dark' });
+  assert.match(await script(), /"theme":"dark"/);
   // O aplicativo pinta a barra da janela ao ligar e a cada troca.
-  assert.deepEqual(seen, [DEFAULT, { theme: 'dark', accent: 'blue' }, { theme: 'dark', accent: 'green' }]);
-  assert.deepEqual(new Appearance(dir).get(), { theme: 'dark', accent: 'green' });
+  assert.deepEqual(seen, [DEFAULT, { theme: 'dark' }]);
+  assert.deepEqual(new Appearance(dir).get(), { theme: 'dark' });
   t.mock.method(console, 'error', () => {});
   await fs.writeFile(path.join(dir, APPEARANCE_FILE), '{ruim');
   assert.deepEqual(new Appearance(dir).get(), DEFAULT);
 });
 
-test('tela: o tema e a cor mudam na hora, e toda combinação dá para ler', async (t) => {
+test('tela: o tema muda na hora, e os textos dão para ler nos dois', async (t) => {
   const { url } = await startTestBackend(t);
   const browser = await chromium.launch();
   t.after(() => browser.close());
@@ -57,7 +56,7 @@ test('tela: o tema e a cor mudam na hora, e toda combinação dá para ler', asy
 
   await page.goto(url);
   assert.equal(await background(), LIGHT); // claro mesmo com o Windows escuro
-  await page.getByRole('button', { name: 'Aparência' }).click();
+  await page.getByRole('button', { name: 'Tema' }).click();
   const dialog = page.locator('#appearance');
   const choose = async (label) => {
     await Promise.all([page.waitForResponse((r) => r.url().endsWith('/appearance')), dialog.getByLabel(label, { exact: true }).check()]);
@@ -71,23 +70,20 @@ test('tela: o tema e a cor mudam na hora, e toda combinação dá para ler', asy
   for (const theme of ['Claro', 'Escuro']) {
     await choose(theme);
     assert.equal(await background(), theme === 'Claro' ? LIGHT : DARK);
-    for (const accent of ['Roxo', 'Azul', 'Verde', 'Laranja', 'Rosa', 'Cinza']) {
-      await choose(accent);
-      await shot(`cor-${theme}-${accent}`);
-      for (const pair of pairs) {
-        const ratio = await page.evaluate(contrast, pair);
-        if (ratio < 4.5) weak.push(`${theme} ${accent} ${pair.join(' em ')}: ${ratio.toFixed(2)}`);
-      }
+    await shot(`tema-${theme}`);
+    for (const pair of pairs) {
+      const ratio = await page.evaluate(contrast, pair);
+      if (ratio < 4.5) weak.push(`${theme} ${pair.join(' em ')}: ${ratio.toFixed(2)}`);
     }
   }
   assert.deepEqual(weak, []);
 
   // Ao abrir de novo, a página já nasce com a escolha.
   await page.reload();
-  assert.deepEqual(await page.evaluate(() => ({ ...document.documentElement.dataset })), { theme: 'dark', accent: 'gray' });
+  assert.deepEqual(await page.evaluate(() => ({ ...document.documentElement.dataset })), { theme: 'dark' });
 
   // Sem conseguir guardar: avisa e volta ao que estava.
-  await page.getByRole('button', { name: 'Aparência' }).click();
+  await page.getByRole('button', { name: 'Tema' }).click();
   await page.route('**/appearance', (route) => route.abort());
   await dialog.getByText('Claro', { exact: true }).click();
   await dialog.getByRole('alert').waitFor();
@@ -98,15 +94,14 @@ test('tela: o tema e a cor mudam na hora, e toda combinação dá para ler', asy
   assert.deepEqual(problems, []);
 });
 
-test('tela de entrar: usa a mesma aparência, antes do login', async (t) => {
+test('tela de entrar: usa o mesmo tema, antes do login', async (t) => {
   const accounts = await startFakeAccounts(t);
   const { url, api } = await startTestBackend(t, { account: accounts.account });
-  assert.equal((await api('PUT', '/appearance', { theme: 'dark', accent: 'orange' })).status, 200);
+  assert.equal((await api('PUT', '/appearance', { theme: 'dark' })).status, 200);
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage();
   await page.goto(`${url}/entrar.html`);
   assert.equal(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), 'rgb(18, 21, 29)');
-  assert.equal(await page.getByRole('button', { name: 'Entrar' }).evaluate((b) => getComputedStyle(b).backgroundColor), 'rgb(255, 171, 115)');
-  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/cor-entrar.png` });
+  if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/tema-entrar.png` });
 });

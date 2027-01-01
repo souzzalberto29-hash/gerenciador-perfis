@@ -21,7 +21,7 @@
       <button type="button" data-view="proxies" aria-pressed="false" title="Proxies"><svg class="icon" aria-hidden="true"><use href="icons.svg#globe"/></svg><span>Proxies</span></button>
       <button type="button" data-view="backup" aria-pressed="false" title="Backup"><svg class="icon" aria-hidden="true"><use href="icons.svg#backup"/></svg><span>Backup</span></button>
       <button id="support-open" type="button" title="Suporte" hidden><svg class="icon" aria-hidden="true"><use href="icons.svg#support"/></svg><span>Suporte</span></button>
-      <button id="appearance-open" type="button" title="Aparência"><svg class="icon" aria-hidden="true"><use href="icons.svg#palette"/></svg><span>Aparência</span></button>
+      <button id="appearance-open" type="button" title="Tema"><svg class="icon" aria-hidden="true"><use href="icons.svg#palette"/></svg><span>Tema</span></button>
     </nav>
     <dl class="usage">
       <div><dt>Perfis</dt><dd id="total">-</dd></div>
@@ -343,26 +343,12 @@
 
   <dialog id="appearance" aria-labelledby="appearance-title">
     <form id="appearance-form">
-      <h2 id="appearance-title">Aparência</h2>
-      <fieldset>
-        <legend>Tema</legend>
-        <div class="choices">
-          <label><input type="radio" name="theme" value="light"> Claro</label>
-          <label><input type="radio" name="theme" value="dark"> Escuro</label>
-          <label><input type="radio" name="theme" value="system"> Igual ao Windows</label>
-        </div>
-      </fieldset>
-      <fieldset>
-        <legend>Cor de destaque</legend>
-        <div class="choices">
-          <label><input type="radio" name="accent" value="blue"><span class="swatch" data-accent="blue" aria-hidden="true"></span> Azul</label>
-          <label><input type="radio" name="accent" value="purple"><span class="swatch" data-accent="purple" aria-hidden="true"></span> Roxo</label>
-          <label><input type="radio" name="accent" value="green"><span class="swatch" data-accent="green" aria-hidden="true"></span> Verde</label>
-          <label><input type="radio" name="accent" value="orange"><span class="swatch" data-accent="orange" aria-hidden="true"></span> Laranja</label>
-          <label><input type="radio" name="accent" value="pink"><span class="swatch" data-accent="pink" aria-hidden="true"></span> Rosa</label>
-          <label><input type="radio" name="accent" value="gray"><span class="swatch" data-accent="gray" aria-hidden="true"></span> Cinza</label>
-        </div>
-      </fieldset>
+      <h2 id="appearance-title">Tema</h2>
+      <div class="choices" role="radiogroup" aria-labelledby="appearance-title">
+        <label><input type="radio" name="theme" value="light"> Claro</label>
+        <label><input type="radio" name="theme" value="dark"> Escuro</label>
+        <label><input type="radio" name="theme" value="system"> Igual ao Windows</label>
+      </div>
       <p class="muted">Muda só este programa, neste computador. Os sites abertos nos perfis não mudam.</p>
       <p id="appearance-error" class="error" role="alert" hidden></p>
       <div class="actions"><button type="submit" class="primary">Pronto</button></div>

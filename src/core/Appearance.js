@@ -4,13 +4,10 @@ import { ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 
 export const APPEARANCE_FILE = 'aparencia.json';
-/** O primeiro de cada lista é o padrão. As cores em si ficam em public/style.css. */
-const CHOICES = {
-  theme: ['light', 'dark', 'system'],
-  accent: ['blue', 'purple', 'green', 'orange', 'pink', 'gray'],
-};
+/** O primeiro é o padrão. As cores ficam em public/style.css. */
+const THEMES = ['light', 'dark', 'system'];
 
-/** Tema e cor de destaque. Valem para o computador, e não para a conta: a tela de entrar também usa. */
+/** Tema do programa. Vale para o computador, e não para a conta: a tela de entrar também usa. */
 export class Appearance {
   #file;
   #values;
@@ -25,9 +22,7 @@ export class Appearance {
     } catch (error) {
       if (error.code !== 'ENOENT') logger.error('Aparência ilegível: voltei ao padrão', error);
     }
-    this.#values = Object.fromEntries(Object.entries(CHOICES).map(([key, values]) => (
-      [key, values.includes(saved[key]) ? saved[key] : values[0]]
-    )));
+    this.#values = { theme: THEMES.includes(saved.theme) ? saved.theme : THEMES[0] };
     onChange(this.get());
   }
 
@@ -35,14 +30,9 @@ export class Appearance {
     return { ...this.#values };
   }
 
-  /** Aceita só o que mudou: { theme }, { accent } ou os dois. */
-  set(changes) {
-    const next = this.get();
-    for (const [key, values] of Object.entries(CHOICES)) {
-      if (changes?.[key] === undefined) continue;
-      if (!values.includes(changes[key])) throw new ValidationError(`${key} deve ser um destes: ${values.join(', ')}`);
-      next[key] = changes[key];
-    }
+  set({ theme } = {}) {
+    if (!THEMES.includes(theme)) throw new ValidationError(`theme deve ser um destes: ${THEMES.join(', ')}`);
+    const next = { theme };
     const temporary = `${this.#file}.novo`;
     fs.writeFileSync(temporary, JSON.stringify(next, null, 2));
     fs.renameSync(temporary, this.#file);

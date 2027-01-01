@@ -13,15 +13,9 @@
   --good-soft: light-dark(#dcf4e8, #173a2c);
   --danger: light-dark(#b8322a, #f59087);
 }
-/* Tema e cor escolhidos em Aparência. Sem escolha: claro e azul. */
+/* Escolhido no botão Tema. Sem escolha: claro. */
 :root[data-theme="dark"] { color-scheme: dark; }
 :root[data-theme="system"] { color-scheme: light dark; }
-[data-accent="blue"] { --accent: light-dark(#1f56f0, #86a5ff); --accent-soft: light-dark(#dfe7ff, #26335c); --on-accent: light-dark(#ffffff, #0e1738); }
-[data-accent="purple"] { --accent: light-dark(#7433e0, #c0a1ff); --accent-soft: light-dark(#ede6ff, #392c5e); --on-accent: light-dark(#ffffff, #1d0f3d); }
-[data-accent="green"] { --accent: light-dark(#0b7048, #5fd0a0); --accent-soft: light-dark(#daf3e6, #173d2d); --on-accent: light-dark(#ffffff, #06281a); }
-[data-accent="orange"] { --accent: light-dark(#a8430a, #ffab73); --accent-soft: light-dark(#ffe9db, #4a2c19); --on-accent: light-dark(#ffffff, #331603); }
-[data-accent="pink"] { --accent: light-dark(#b81f62, #ff9ac4); --accent-soft: light-dark(#ffe6f0, #4b2236); --on-accent: light-dark(#ffffff, #3a0b20); }
-[data-accent="gray"] { --accent: light-dark(#4a5468, #b9c2d6); --accent-soft: light-dark(#e6e9f0, #2e3543); --on-accent: light-dark(#ffffff, #161b26); }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 body { margin: 0; height: 100vh; display: grid; grid-template: auto minmax(0, 1fr) / 220px minmax(0, 1fr); background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
@@ -140,12 +134,9 @@ label input, label textarea, label select, .field select { font-weight: 400; bac
 small { color: var(--muted); font-weight: 400; }
 .pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .check { display: flex; align-items: center; gap: 8px; font-weight: 400; }
-fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
-legend { margin-bottom: 8px; padding: 0; font-weight: 600; }
 .choices { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
 .choices label { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; font-weight: 400; cursor: pointer; }
 .choices label:has(:checked) { border-color: var(--accent); background: var(--accent-soft); }
-.swatch { width: 16px; height: 16px; flex: none; border-radius: 50%; background: var(--accent); }
 #users-list { display: grid; gap: 6px; max-height: 300px; overflow-y: auto; }
 #import-lines { max-height: 160px; overflow-y: auto; margin: 6px 0 0; padding-left: 20px; }
 
