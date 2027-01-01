@@ -2,7 +2,7 @@
 
 Medido em 01/01/2027 no playground público do Fingerprint.com, com **Clearcote 158.0.8127.107** e Chrome 159.0.8154.113 como
 referência. PC: notebook com Intel UHD e NVIDIA RTX 3050, escala 125%. Foram 97 visitas válidas, cada uma numa pasta nova.
-**O programa não foi mudado.** Tudo precisa ser repetido no motor 159.
+A proposta entrou no programa na 1.3.0, e foi medida de novo no motor 159: ver o fim.
 
 ## Resultado
 
@@ -78,10 +78,21 @@ outras telas. Nenhum acusado. A nota mais alta foi a de 20 núcleos com toque e 
 - Computador de mesa, AMD e PC só com NVIDIA não foram medidos.
 - O efeito do toque em sites de uso diário não foi testado: alguns podem mostrar botões maiores.
 
+## No programa, com o motor 159 (01/01/2027)
+
+`docs/medicoes/separacao-programa.json`, com a identidade calculada pelo código da 1.3.0: 16 visitas, no mesmo IP.
+
+- **7 identificadores em 8 perfis na primeira passada, 8 em 8 na segunda.** Os que se juntaram foram 16 núcleos com 16 GB e com 32 GB.
+- **Nenhum acusado de adulterado.** Maior nota: 0,06.
+- **A mesma combinação com outra semente recebeu o mesmo identificador** em 7 das 8. Por isso, do nono perfil em diante, eles voltam a se juntar.
+- NVIDIA, medida à parte no 159: acusada 2 de 2 (0,81 e 0,84).
+- Toque: Google, Facebook, Instagram, YouTube e Meta Business abriram na versão de computador, com o mouse como principal. Só a página
+  inicial, sem login.
+
 ## Repetir no 159
 
 ```bash
-MOTOR_PATH=/caminho/chrome.exe JUNTOS=2 node scripts/medir-separacao.js docs/medicoes/separacao-proposta.json
+MOTOR_PATH=/caminho/chrome.exe JUNTOS=2 node scripts/medir-separacao.js docs/medicoes/separacao-programa.json
 ```
 
 Leva uns 9 minutos: o site recusa (erro 429) mais de uns 2 testes por minuto. Cada linha mostra a versão do motor.

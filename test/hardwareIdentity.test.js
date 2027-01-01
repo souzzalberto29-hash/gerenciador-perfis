@@ -34,14 +34,14 @@ async function start(t, pc = LAPTOP) {
 test('a primeira abertura guarda a identidade, e ela só é guardada se o navegador abrir', async (t) => {
   t.mock.method(console, 'error', () => {});
   const { profileManager, state, open, saved, last } = await start(t);
-  const { id, seed } = await profileManager.createProfile('A');
+  const { id, seed, identity_slot: slot } = await profileManager.createProfile('A');
   assert.equal(saved(id), null);
   state.fail = true;
   await open(id);
   assert.equal(saved(id), null);
   state.fail = false;
   assert.equal(await open(id, { identity: 'ask' }), 'open');
-  assert.deepEqual(last(), identityFor(seed, LAPTOP));
+  assert.deepEqual(last(), identityFor(seed, LAPTOP, slot));
   assert.deepEqual(saved(id), { identity: last(), pc: { maker: 'intel', laptop: true }, kept_on: null });
 });
 
@@ -57,7 +57,7 @@ test('monitor maior desligado, ou barra de tarefas mudada: continua a mesma, sem
 
 test('outro PC: pergunta; manter vale para as próximas neste PC; adaptar troca a guardada', async (t) => {
   const { api, profileManager, state, open, saved, last } = await start(t);
-  const { id, seed } = await profileManager.createProfile('A');
+  const { id, seed, identity_slot: slot } = await profileManager.createProfile('A');
   await open(id);
   const original = saved(id);
 
@@ -76,17 +76,17 @@ test('outro PC: pergunta; manter vale para as próximas neste PC; adaptar troca 
 
   state.pc = DESKTOP;
   assert.equal(await open(id, { identity: 'adapt' }), 'open');
-  assert.deepEqual([last(), saved(id).pc.maker, saved(id).kept_on], [identityFor(seed, DESKTOP), 'nvidia', null]);
+  assert.deepEqual([last(), saved(id).pc.maker, saved(id).kept_on], [identityFor(seed, DESKTOP, slot), 'nvidia', null]);
 });
 
 test('API sem "identity": abre como sempre, adaptada, e não perde a original', async (t) => {
   const { api, profileManager, state, open, saved, last } = await start(t);
-  const { id, seed } = await profileManager.createProfile('A');
+  const { id, seed, identity_slot: slot } = await profileManager.createProfile('A');
   await open(id);
   const original = saved(id);
   state.pc = DESKTOP;
   assert.equal(await open(id), 'open');
-  assert.deepEqual([last(), saved(id)], [identityFor(seed, DESKTOP), original]);
+  assert.deepEqual([last(), saved(id)], [identityFor(seed, DESKTOP, slot), original]);
   assert.equal((await api('POST', `/profiles/${id}/open`, { identity: 'outra' })).status, 400);
 
   // Devolver o perfil inteiro num PUT não muda a identidade.

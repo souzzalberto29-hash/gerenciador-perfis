@@ -4,6 +4,7 @@
  *   MOTOR_PATH=/caminho/chrome.exe node scripts/medir-separacao.js casos.json
  *
  * Cada caso: { nome, semente, maquina?, perfil?, tirar?, por?, idioma?, fuso?, proxy? }
+ *   combinacao  a combinação dos perfis novos (src/engine/slots.js), como o programa usa
  *   maquina   troca campos da identidade (threads, memory, screen, gpu), só nesta medição
  *   perfil    acrescenta campos ao --fingerprint-profile
  *   marca     desenha e se declara como a outra placa que existe neste PC (intel, nvidia ou amd)
@@ -102,7 +103,7 @@ async function measure(item, realPc) {
       executablePath: item.motor === 'chrome' ? process.env.CHROME_PATH : process.env.MOTOR_PATH,
       extraArgs: [`--remote-debugging-port=${port}`],
     });
-    const identity = merge(identityFor(item.semente ?? 1, pc), item.maquina ?? {});
+    const identity = merge(identityFor(item.semente ?? 1, pc, item.combinacao), item.maquina ?? {});
     const profile = {
       id: item.nome, seed: item.semente ?? 1, userDataDir, identity,
       fingerprint_config: buildFingerprint({ locale: item.idioma ?? 'pt-BR', ...(item.fuso && { timezoneId: item.fuso }) }),

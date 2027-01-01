@@ -31,11 +31,11 @@ test('identidade: a da tabela, igual ao reabrir e ao importar, diferente na cóp
       const { page, only } = report;
       const { availWidth, availHeight, width, height } = only.screen;
       const identity = {
-        threads: page.hardwareConcurrency, memory: page.deviceMemory, renderer: page.webgl.renderer, architecture: page.webgpu?.architecture,
+        threads: page.hardwareConcurrency, memory: page.deviceMemory, touch: only.maxTouchPoints, renderer: page.webgl.renderer, architecture: page.webgpu?.architecture,
         screen: { width, height, availWidth, availHeight, scale: only.window.dpr },
       };
-      const { threads, memory, gpu, screen } = identityFor(profile.seed, pc);
-      assert.deepEqual(identity, { threads, memory, renderer: gpu.renderer, architecture: gpu.architecture, screen });
+      const { threads, memory, touch, gpu, screen } = identityFor(profile.seed, pc, profile.identity_slot);
+      assert.deepEqual(identity, { threads, memory, touch: touch ? 10 : 0, renderer: gpu.renderer, architecture: gpu.architecture, screen });
       return JSON.stringify(identity);
     } finally {
       await session?.close();
@@ -46,6 +46,9 @@ test('identidade: a da tabela, igual ao reabrir e ao importar, diferente na cóp
   const original = await profileManager.createProfile('A');
   const first = await seen(original);
   assert.equal(await seen(original), first, 'reabrir mudou a identidade');
+
+  const second = await profileManager.createProfile('B'); // em notebook Intel, a combinação com toque
+  assert.notEqual(await seen(second), first);
 
   const json = JSON.stringify(profileManager.exportProfile(original.id));
   assert.notEqual((await profileManager.importProfile(json)).seed, original.seed, 'a cópia ficou com a semente do original');

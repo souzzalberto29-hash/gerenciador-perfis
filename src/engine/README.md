@@ -36,6 +36,10 @@ As medições abaixo que citam o 158 não foram repetidas, a não ser onde está
 Sai da semente do perfil (coluna `seed`), pelas tabelas congeladas de `identity.js`, e não do sorteio do Clearcote, que pode
 mudar entre versões e sempre dá a mesma placa. Num notebook Intel são 16 computadores e 4 telas.
 
+**Perfis criados a partir da 1.3.0**, em notebook com placa Intel, usam no lugar disso uma das 8 combinações de `slots.js`. Cada
+perfil recebe a menos usada ao ser criado, na coluna `identity_slot`, que vai junto na exportação. Vazia é perfil antigo: nada muda
+nele. Em computador de mesa, AMD e NVIDIA vale a tabela de sempre. Medições em `docs/separacao-entre-perfis.md`.
+
 O que um site consegue medir de verdade é lido do PC (`pc.js`) e respeitado:
 
 - **Marca da placa:** desenho e limites são os da placa real, então a marca não muda. Em PC com marcas diferentes, o navegador é
@@ -96,12 +100,12 @@ pela Chrome Web Store e uso prolongado.
 - **O Fingerprint.com liga perfis do mesmo PC.** Dois perfis Clearcote, com sementes e pastas diferentes, sem proxy e no mesmo
   IP, receberam o **mesmo identificador de visitante**. O Chrome real recebeu outro. Medido com
   proxy (29/12/2026, um proxy só): trocar apenas o IP, com o mesmo fuso e idioma, já mudou o identificador. Dois perfis no
-  mesmo proxy voltaram a receber o mesmo. Ou seja, quem separa os perfis ali é o IP, não a semente. A demonstração avisa que
+  mesmo proxy voltaram a receber o mesmo. **Em 01/01/2027, trocar o IP não separou:** não conte só com ele. A demonstração avisa que
   usa menos sinais que o serviço pago, então isso não garante o resultado em sites reais.
 - **Medido de novo em 31/12, com 8 perfis no mesmo IP: viraram 4 identificadores.** Nesses 8, o que separou foi a memória declarada
   (os quatro de 16 GB ficaram iguais, e os dois de 32 GB também; os dois de 8 GB, diferentes). Opções do Clearcote testadas: `--text-contrast`,
   `--text-gamma` e lista de fontes sem Office não mudaram o identificador e deram "adulterado"; som em 44100 não mudou nada;
-  o ruído separou um perfil de dois e deu "adulterado" nos dois. Nenhuma serve. O que resolve é outro IP, por isso o programa avisa ao abrir.
+  o ruído separou um perfil de dois e deu "adulterado" nos dois. Nenhuma serve. O que ajudou foram as combinações da 1.3.0.
   Sem mexer em nada, um dos 8 (16 núcleos, 32 GB, Intel UHD, 2048x1280) também foi acusado de "adulterado".
 - O mesmo teste acusou **VPN por fuso diferente**: o ipwho.is pôs o IP do proxy em Los Angeles e o Fingerprint.com, em Dallas.
   O perfil usa o fuso do ipwho.is. Era um IP de datacenter; falta medir com um IP residencial ou de provedor (ISP).

@@ -11,6 +11,7 @@ import * as clearcote from './010-clearcote.js';
 import * as hardwareIdentity from './011-hardware-identity.js';
 import * as purchases from './012-purchases.js';
 import * as latePurchases from './013-late-purchases.js';
+import * as identitySlot from './014-identity-slot.js';
 
 /**
  * Em ordem: a posição (a partir de 1) é o PRAGMA user_version que a migração deixa.
@@ -31,4 +32,5 @@ export const MIGRATIONS = [
   hardwareIdentity.up,
   purchases.up,
   latePurchases.up,
+  identitySlot.up,
 ];

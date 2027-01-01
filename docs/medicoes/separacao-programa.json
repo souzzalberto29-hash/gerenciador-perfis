@@ -1,0 +1,98 @@
+[
+ {
+  "nome": "1a c0",
+  "semente": 101,
+  "fuso": "America/New_York",
+  "combinacao": 0
+ },
+ {
+  "nome": "1a c1",
+  "semente": 138,
+  "fuso": "America/New_York",
+  "combinacao": 1
+ },
+ {
+  "nome": "1a c2",
+  "semente": 175,
+  "fuso": "America/New_York",
+  "combinacao": 2
+ },
+ {
+  "nome": "1a c3",
+  "semente": 212,
+  "fuso": "America/New_York",
+  "combinacao": 3
+ },
+ {
+  "nome": "1a c4",
+  "semente": 249,
+  "fuso": "America/New_York",
+  "combinacao": 4
+ },
+ {
+  "nome": "1a c5",
+  "semente": 286,
+  "fuso": "America/New_York",
+  "combinacao": 5
+ },
+ {
+  "nome": "1a c6",
+  "semente": 323,
+  "fuso": "America/New_York",
+  "combinacao": 6
+ },
+ {
+  "nome": "1a c7",
+  "semente": 360,
+  "fuso": "America/New_York",
+  "combinacao": 7
+ },
+ {
+  "nome": "2a c7",
+  "semente": 1166,
+  "fuso": "America/New_York",
+  "combinacao": 7
+ },
+ {
+  "nome": "2a c6",
+  "semente": 1129,
+  "fuso": "America/New_York",
+  "combinacao": 6
+ },
+ {
+  "nome": "2a c5",
+  "semente": 1092,
+  "fuso": "America/New_York",
+  "combinacao": 5
+ },
+ {
+  "nome": "2a c4",
+  "semente": 1055,
+  "fuso": "America/New_York",
+  "combinacao": 4
+ },
+ {
+  "nome": "2a c3",
+  "semente": 1018,
+  "fuso": "America/New_York",
+  "combinacao": 3
+ },
+ {
+  "nome": "2a c2",
+  "semente": 981,
+  "fuso": "America/New_York",
+  "combinacao": 2
+ },
+ {
+  "nome": "2a c1",
+  "semente": 944,
+  "fuso": "America/New_York",
+  "combinacao": 1
+ },
+ {
+  "nome": "2a c0",
+  "semente": 907,
+  "fuso": "America/New_York",
+  "combinacao": 0
+ }
+]
