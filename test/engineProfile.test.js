@@ -376,6 +376,7 @@ test('tela: em massa, recusar o download pergunta uma vez só; o padrão abre no
   await page.getByLabel('Selecionar todos desta página').check();
   await page.locator('#bulk-open').click();
   await page.locator('#engine-dialog').getByRole('button', { name: 'Fechar janela' }).click();
+  await page.getByRole('button', { name: 'Abrir todos mesmo assim' }).click(); // estão todos sem proxy
   await page.getByText(/^F2: O navegador deste perfil ainda não foi baixado.*F1: /).waitFor();
   assert.equal(await page.locator('#engine-dialog').isVisible(), false);
   await row('Comum').getByText('Aberto', { exact: true }).waitFor();
@@ -681,12 +682,12 @@ test('tela: recomenda um proxy por perfil quando falta ou se repete', async (t) 
   await goto();
   await page.getByRole('button', { name: 'Novo perfil' }).click();
   await page.getByText('Recomendamos comprar um proxy para cada perfil.').waitFor();
-  assert.doesNotMatch(await advice.textContent(), /já está em outro/);
+  assert.doesNotMatch(await advice.textContent(), /IP repetido/);
   await shot('proxy-recomendacao');
   await list.selectOption(free.id);
   assert.equal(await advice.isVisible(), false);
   await list.selectOption(used.id);
-  assert.match(await advice.textContent(), /^Este proxy já está em outro perfil\. Recomendamos/);
+  assert.match(await advice.textContent(), /IP repetido: este proxy já está em outro perfil\.[^]*Recomendamos/);
   await shot('proxy-repetido');
   await typed.fill('10.0.0.3:8000');
   assert.equal(await advice.isVisible(), false);

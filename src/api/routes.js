@@ -8,7 +8,7 @@ import { maskProxy } from '../utils/proxy.js';
 const toMb = (bytes) => Math.round(bytes / 1024 / 1024);
 
 /** O Express 5 já encaminha erros de rotas async para o errorHandler. */
-export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, proxyWatch, engines, readPc }) {
+export function createRoutes({ backupService, profileManager, browserLauncher, proxyService, proxyWatch, engines, settings, readPc }) {
   const router = Router();
   // Nenhuma resposta traz a senha do proxy. Devolver o texto escondido num PUT mantém a senha.
   const masked = (profile) => ({ ...profile, proxy: maskProxy(profile.proxy) });
@@ -31,6 +31,14 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
       },
       uptimeSeconds: Math.round(process.uptime()),
     });
+  });
+
+  router.get('/settings', (req, res) => {
+    res.json(settings.get());
+  });
+
+  router.put('/settings', (req, res) => {
+    res.json(settings.set(req.body));
   });
 
   router.post('/profiles', async (req, res) => {
@@ -88,7 +96,10 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
     await engines.get(current.engine);
     const { identity, save, pc } = await prepareIdentity(current, choice, readPc);
     // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
-    const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), { force: req.body?.force === true });
+    // { "shared_ip": "ask" } pede o aviso de IP repetido. A opção de não abrir vale para qualquer pedido.
+    const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), {
+      force: req.body?.force === true, askSharedIp: req.body?.shared_ip === 'ask',
+    });
     const opened = await browserLauncher.open(identity ? { ...profile, identity } : profile);
     profileManager.recordOpened(profile.id, opened.engineVersion);
     if (save) profileManager.saveIdentity(profile.id, save);

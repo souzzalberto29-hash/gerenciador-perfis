@@ -96,12 +96,14 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
   fake.reply = FRANCE;
 
   await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).click();
+  await page.getByRole('button', { name: 'Abrir mesmo assim' }).click(); // o proxy também é do outro perfil
   await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).and(page.locator(':enabled')).waitFor();
   assert.match(questions[0], /^Primeiro: O país do proxy mudou de Alemanha \(DE\) para França \(FR\)/);
   assert.deepEqual(opened, []);
 
   await page.getByLabel('Selecionar todos desta página').check();
   await page.locator('#bulk-open').click();
+  await page.getByRole('button', { name: 'Abrir todos mesmo assim' }).click();
   await page.waitForFunction(() => !document.getElementById('bulk-group').disabled);
   assert.equal(questions.length, 3); // "Primeiro" e o outro perfil do mesmo proxy
   assert.deepEqual(opened, [free.id]); // dizer não a um não impede os demais
@@ -109,6 +111,7 @@ test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t
 
   answer = true;
   await rows.filter({ hasText: 'Primeiro' }).getByRole('button', { name: 'Abrir' }).click();
+  await page.getByRole('button', { name: 'Abrir mesmo assim' }).click(); // o proxy também é do outro perfil
   await page.waitForFunction(() => !document.querySelector('#rows button:disabled'));
   assert.deepEqual(opened, [free.id, one.id]);
   assert.equal(FRANCE.country_code, proxyStore.get(proxyId).accepted_country);

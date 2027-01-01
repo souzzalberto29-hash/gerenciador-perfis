@@ -116,6 +116,7 @@ test('interface: grupos, tags, seleção, ações em massa e páginas', async (t
 
   // A seleção (perfis 1 a 3) continua valendo mesmo fora da página mostrada.
   await page.locator('#bulk-open').click();
+  await click('Abrir todos mesmo assim'); // os três estão sem proxy: pergunta uma vez só
   await page.getByText('3 de 10', { exact: true }).waitFor();
   await page.waitForFunction(() => !document.getElementById('bulk-close').disabled);
   await click('Fechar selecionados');

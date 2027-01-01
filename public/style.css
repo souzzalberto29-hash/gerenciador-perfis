@@ -151,6 +151,11 @@ small { color: var(--muted); font-weight: 400; }
 .scroll { overflow-y: auto; }
 .notice { margin-bottom: 14px; padding: 10px 14px; border-radius: 10px; background: var(--accent-soft); }
 .notice p { margin: 4px 0; }
+.notice.strong { display: block; border: 1px solid var(--danger); }
+.notice.strong strong { font-size: 14px; }
+#shared-ip-title { font-size: 18px; }
+#shared-ip-text { overflow-wrap: anywhere; }
+#shared-ip-dialog .actions { margin-top: 18px; }
 .facts { display: flex; flex-wrap: wrap; gap: 10px 36px; margin: 0 0 12px; }
 .facts dt { color: var(--muted); font-size: 13px; }
 .facts dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }

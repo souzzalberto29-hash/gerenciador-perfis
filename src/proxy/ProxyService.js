@@ -12,12 +12,14 @@ const MAX_ROTATION_BYTES = 64 * 1024;
 
 const countryNames = new Intl.DisplayNames('pt-BR', { type: 'region' });
 const countryLabel = (code) => `${countryNames.of(code)} (${code})`;
+const MAX_NAMES = 3;
 /** O vencimento vem como a meia-noite UTC do dia. */
 const day = (iso) => new Date(iso).toLocaleDateString('pt-BR', { timeZone: 'UTC' });
 
 /** O que sai para a rede: testar e girar proxies. E o que o perfil precisa saber do proxy para abrir. */
 export class ProxyService {
   #store;
+  #settings;
   #launcher;
   #lookupUrl;
   #pingUrl;
@@ -35,8 +37,9 @@ export class ProxyService {
   #stop = new AbortController();
   #pending = new Set();
 
-  constructor({ store, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, pingUrl = DEFAULT_PING_URL, timeoutMs = TIMEOUT_MS, language, copyText = null }) {
+  constructor({ store, settings = null, browserLauncher, lookupUrl = DEFAULT_LOOKUP_URL, pingUrl = DEFAULT_PING_URL, timeoutMs = TIMEOUT_MS, language, copyText = null }) {
     this.#store = store;
+    this.#settings = settings;
     this.#launcher = browserLauncher;
     this.#lookupUrl = lookupUrl;
     this.#pingUrl = pingUrl;
@@ -57,9 +60,10 @@ export class ProxyService {
    * sem esperar mais nada: o que foi conferido aqui pode mudar.
    *
    * @param {() => object} readProfile lê o perfil do banco (é lido de novo depois do teste)
-   * @param {{ force?: boolean }} options force = o usuário confirmou a mudança de país
+   * @param {{ force?: boolean, askSharedIp?: boolean }} options force = o usuário confirmou a mudança de país;
+   *   askSharedIp = recusar com IP_SHARED se outro perfil sai pelo mesmo IP, para a tela perguntar
    */
-  async prepareOpen(readProfile, { force = false } = {}) {
+  async prepareOpen(readProfile, { force = false, askSharedIp = false } = {}) {
     const profile = readProfile();
     if (this.#launcher.isOpen(profile.id)) throw new ConflictError('Este perfil já está aberto', 'PROFILE_ALREADY_OPEN');
     if (this.#preparing.has(profile.id)) throw new ConflictError('Este perfil já está sendo aberto', 'PROFILE_ALREADY_OPEN');
@@ -72,6 +76,7 @@ export class ProxyService {
       }
       if (current.proxy_id) this.#store.getConnection(current.proxy_id); // lança se a senha estiver ilegível
       const proxy = current.proxy_id ? this.#store.get(current.proxy_id) : null;
+      this.#checkSharedIp(current, proxy, askSharedIp); // antes do país: quem não vai abrir não confirma nada
       if (needsProxyRegion(current)) this.#checkCountry(proxy, force);
       const ready = resolveRegion(current, { proxy, language: this.#language });
       this.#beforeOpen(ready);
@@ -117,6 +122,22 @@ export class ProxyService {
     }
     this.#store.acceptCountry(id);
     logger.info('Mudança de país confirmada', { id, from: before, to: now });
+  }
+
+  /** Dois perfis no mesmo IP podem ser ligados pelos sites. Sem proxy, o IP é o da internet do PC. */
+  #checkSharedIp(profile, proxy, ask) {
+    const blocked = this.#settings?.get().shared_ip === 'block';
+    if (!blocked && !ask) return;
+    const exits = new Set(proxy ? this.#store.sameExit(proxy.id) : [null]);
+    const isOpen = ({ id }) => this.#launcher.isOpen(id);
+    const others = this.#store.liveProfiles().filter((other) => other.id !== profile.id
+      // Aberto, vale também o proxy com que ele abriu: o perfil pode ter trocado depois.
+      && (exits.has(other.proxy_id) || (isOpen(other) && exits.has(this.#openedWith.get(other.id)))));
+    if (!others.length) return;
+    const names = [...others.filter(isOpen).map(({ name }) => `${name} (aberto agora)`), ...others.filter((other) => !isOpen(other)).map(({ name }) => name)];
+    const rest = names.length > MAX_NAMES ? ` e mais ${names.length - MAX_NAMES}` : '';
+    const exit = proxy ? `Este perfil sai pelo mesmo IP${proxy.last_ip ? ` (${proxy.last_ip})` : ''} de` : 'Este perfil está sem proxy e sai pela internet deste PC, igual a';
+    throw new ConflictError(`${exit}: ${names.slice(0, MAX_NAMES).join(', ')}${rest}.${blocked ? ' O perfil não foi aberto.' : ''}`, blocked ? 'IP_SHARED_BLOCKED' : 'IP_SHARED');
   }
 
   /** Não deixa abrir no meio de uma rotação e anota por qual proxy o perfil saiu. */

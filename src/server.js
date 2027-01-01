@@ -4,6 +4,7 @@ import { createAccountBackend } from './account/accountServer.js';
 import { createApp } from './api/app.js';
 import { BackupService } from './backup/BackupService.js';
 import { ProfileLocks } from './backup/ProfileLocks.js';
+import { AppSettings } from './core/AppSettings.js';
 import { BrowserLauncher } from './core/BrowserLauncher.js';
 import { ProfileManager } from './core/ProfileManager.js';
 import { openDatabase } from './db/database.js';
@@ -42,8 +43,9 @@ async function createBackend(config) {
     maxOpen: config.maxConcurrentBrowsers,
     getEngine: (name) => engines.get(name),
   });
+  const settings = new AppSettings(path.dirname(config.dbPath));
   const proxyService = new ProxyService({
-    store: proxyStore, browserLauncher, lookupUrl: config.ipLookupUrl, pingUrl: config.proxyPingUrl, timeoutMs: config.proxyTimeoutMs,
+    store: proxyStore, settings, browserLauncher, lookupUrl: config.ipLookupUrl, pingUrl: config.proxyPingUrl, timeoutMs: config.proxyTimeoutMs,
     language: config.defaultLanguage, copyText: config.copyText,
   });
   const proxyWatch = new ProxyWatch({ service: proxyService, store: proxyStore, profileName: (id) => profileManager.getProfileById(id).name, everyMs: config.proxyWatchMs });
@@ -54,7 +56,7 @@ async function createBackend(config) {
     company: config.company, assertRoom: () => profileManager.assertRoom(),
   });
   await backupService.recover().catch((error) => logger.error('Falha ao arrumar restos de uma restauração', error));
-  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
+  const app = createApp({ backupService, profileManager, browserLauncher, proxyStore, proxyService, proxyWatch, purchases, engines, settings, db, allowedOrigins: config.allowedOrigins, updates: config.updates, readPc: config.readPc });
 
   // O programa pode ficar dias aberto: confere ao ligar e depois a cada 6 horas.
   let purging = Promise.resolve();
