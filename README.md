@@ -34,6 +34,7 @@ src/
   proxy/                cadastro, importação, teste, alertas e rotação de proxies
     secrets.js          único lugar que lê e grava senha e link de rotação
   core/
+    Appearance.js       tema e cor de destaque do programa (padrão: claro e azul)
     proxyBridge.js      pontes locais: SOCKS5 com senha e teste de proxy
     checkFingerprint.js confere idioma, fuso, tela, webdriver e WebRTC
     region.js           fuso e idioma pelo país do proxy
@@ -59,6 +60,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /health` | diz se a API está no ar |
 | `GET /status` | total de perfis, quantos abertos, limite, memória e tempo no ar |
 | `GET /settings` e `PUT /settings` | `shared_ip`: `warn` avisa quando o IP é repetido, `block` não abre o perfil |
+| `PUT /appearance` | tema (`light`, `dark`, `system`) e cor de destaque (`accent`) deste computador; funciona sem login |
 | `POST /profiles` | cria (`name` obrigatório; `proxy` ou `proxy_id`, `fingerprint_config`, `tags`, `group_name`, `notes`, `engine` opcionais) |
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um (senha do proxy escondida) |

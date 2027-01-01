@@ -3,6 +3,7 @@ import path from 'node:path';
 import express from 'express';
 import { createFrontDoor } from '../api/app.js';
 import { errorHandler } from '../api/errorHandler.js';
+import { Appearance } from '../core/Appearance.js';
 import { AccountService } from './AccountService.js';
 import { companyDataDir } from './companyData.js';
 
@@ -15,6 +16,7 @@ const { version } = JSON.parse(fs.readFileSync(new URL('../../package.json', imp
 export async function createAccountBackend(config, createBackend) {
   const dataDir = path.dirname(config.dbPath);
   fs.mkdirSync(dataDir, { recursive: true });
+  const appearance = new Appearance(dataDir, config.onAppearance);
   let company = null;
 
   const account = new AccountService({
@@ -27,6 +29,7 @@ export async function createAccountBackend(config, createBackend) {
       const owner = dir === dataDir;
       company = await createBackend({
         ...config,
+        appearance,
         // A pasta principal pode ter sido configurada em outro lugar; as outras seguem o padrão.
         ...(!owner && {
           dbPath: path.join(dir, 'profiles.db'),
@@ -49,7 +52,7 @@ export async function createAccountBackend(config, createBackend) {
     },
   });
 
-  const app = createFrontDoor(config.allowedOrigins, config.updates);
+  const app = createFrontDoor({ allowedOrigins: config.allowedOrigins, updates: config.updates, appearance });
   app.get('/health', (req, res) => {
     res.json({ status: 'ok' });
   });

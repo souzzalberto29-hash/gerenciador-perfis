@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { app, BrowserWindow, clipboard, dialog, Menu, shell } from 'electron';
+import { app, BrowserWindow, clipboard, dialog, Menu, nativeTheme, shell } from 'electron';
 import electronUpdater from 'electron-updater';
 import { loadConfig } from '../src/config.js';
 import { logger } from '../src/utils/logger.js';
@@ -101,6 +101,8 @@ async function start() {
     pickFolder,
     copyText: (text) => clipboard.writeText(text),
     updates,
+    // A barra da janela acompanha o tema escolhido. Os navegadores dos perfis não mudam.
+    onAppearance({ theme }) { nativeTheme.themeSource = theme; },
   });
   logger.info(`Aplicativo ${app.getVersion()} iniciado`);
   await createWindow(backend.url, config.account?.url);
