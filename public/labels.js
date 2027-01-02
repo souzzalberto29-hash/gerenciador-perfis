@@ -1,3 +1,4 @@
+import { tagBadge, tagColors } from './tagColors.js';
 import { $, actionsCell, api, button, cell, moreButton, onSubmit, replaceRows, showError, showMenu } from './ui.js';
 
 const NO_GROUP = 'Sem grupo';
@@ -49,12 +50,15 @@ export function renderLabels(list, tab, byText) {
   $('new-label').textContent = text.create;
   $('new-label').disabled = !profiles.length;
   $('summary-kind').textContent = text.column;
+  const colors = kind === 'tag' ? tagColors(counts.keys()) : null;
   replaceRows($('summary-rows'), [...counts].sort(([a], [b]) => byText(a, b)).map(([name, count]) => {
     const tr = document.createElement('tr');
     tr.dataset.id = name;
     const operation = actionsCell(button('Ver perfis', 'show'), ...(name ? [moreButton()] : []));
     operation.className = 'operation';
-    tr.append(cell(name || NO_GROUP, 'name'), cell(count.total, ''), cell(count.open, ''), operation);
+    const label = cell(colors && name ? '' : name || NO_GROUP, 'name');
+    if (colors && name) label.append(tagBadge(name, colors));
+    tr.append(label, cell(count.total, ''), cell(count.open, ''), operation);
     return tr;
   }));
   $('summary-empty').hidden = counts.size > 0;
