@@ -6,6 +6,7 @@ import { loadProxies, proxyName, refreshProxies, showProxiesDown } from './proxi
 import { refreshPurchases, renewProxy } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
 import { askSharedIp } from './sharedIpDialog.js';
+import { tagBadge, tagColors } from './tagColors.js';
 import { $, actionsCell, api, button, cell, icon, moreButton, onSubmit, replaceRows, showError, showMenu, splitTags } from './ui.js';
 
 const REFRESH_MS = 3000;
@@ -18,6 +19,8 @@ const form = $('form');
 
 let profiles = [];
 let trash = [];
+/** Nome da tag -> cor, para a tela toda usar a mesma */
+let colors = new Map();
 let lastSnapshot = '';
 let editingId = null;
 /** Salvar outro campo nunca pode mexer no proxy do perfil. */
@@ -69,8 +72,19 @@ function pickCell(profile) {
   return td;
 }
 
+/** O nome, com as tags coloridas embaixo. */
+function taggedName(profile) {
+  const td = twoLines('name', profile.name);
+  if (!profile.tags.length) return td;
+  const line = document.createElement('div');
+  line.className = 'tags';
+  line.append(...profile.tags.map((tag) => tagBadge(tag, colors)));
+  td.append(line);
+  return td;
+}
+
 function nameCell(profile) {
-  const td = twoLines('name', profile.name, profile.tags.join(', '));
+  const td = taggedName(profile);
   const outdated = profile.engine === FINGERPRINT && engineInfo.outdated;
   const line = document.createElement('div');
   line.className = outdated ? 'engine bad' : 'engine muted';
@@ -173,7 +187,7 @@ function trashRow(profile) {
   );
   operation.className = 'operation';
   tr.append(cell(profile.number, 'number'), cell(profile.group_name || '-', 'group'),
-    twoLines('name', profile.name, profile.tags.join(', ')), dateCell(profile.deleted_at),
+    taggedName(profile), dateCell(profile.deleted_at),
     cell(days === 1 ? '1 dia' : `${days} dias`, ''), operation);
   return tr;
 }
@@ -192,6 +206,7 @@ function updateMenu() {
 
 function render() {
   updateMenu();
+  colors = tagColors(profiles.flatMap((p) => p.tags));
   for (const el of document.querySelectorAll('[data-tab]')) el.setAttribute('aria-pressed', String(el.dataset.tab === tab));
   const panel = ['groups', 'tags'].includes(tab) ? 'summary' : tab;
   for (const el of document.querySelectorAll('[data-panel]')) el.hidden = el.dataset.panel !== panel;

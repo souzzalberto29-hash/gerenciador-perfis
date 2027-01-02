@@ -98,6 +98,17 @@ td.group { min-width: 84px; max-width: 150px; overflow-wrap: break-word; }
 td.name { min-width: 150px; overflow-wrap: anywhere; }
 td.name > div:first-child { font-weight: 600; }
 td.name .engine { font-size: 12px; }
+.tags { display: flex; flex-wrap: wrap; gap: 4px; margin: 3px 0; }
+.tag { display: inline-block; max-width: 100%; padding: 1px 9px; border-radius: 20px; font-size: 12px; font-weight: 600; overflow-wrap: anywhere; }
+/* As 8 cores das tags (tagColors.js) */
+.tag[data-color="0"] { background: light-dark(#dfe7ff, #26335c); color: light-dark(#1d47bd, #a9beff); }
+.tag[data-color="1"] { background: light-dark(#dcf4e8, #173a2c); color: light-dark(#0f6440, #74d9ab); }
+.tag[data-color="2"] { background: light-dark(#ffe8d3, #47290f); color: light-dark(#8f4200, #ffb77a); }
+.tag[data-color="3"] { background: light-dark(#eee2ff, #3a2760); color: light-dark(#6527b0, #cfb0ff); }
+.tag[data-color="4"] { background: light-dark(#ffe0ef, #4d1d36); color: light-dark(#a31560, #ff9fcb); }
+.tag[data-color="5"] { background: light-dark(#d5f3f6, #123b41); color: light-dark(#0b5f69, #70d5e0); }
+.tag[data-color="6"] { background: light-dark(#fbf0bd, #3f3508); color: light-dark(#6b5500, #ecd056); }
+.tag[data-color="7"] { background: light-dark(#ffe1de, #4f201c); color: light-dark(#a82a22, #ffa59d); }
 div.proxy { font-family: Consolas, ui-monospace, monospace; font-size: 12px; overflow-wrap: anywhere; }
 th.operation, td.operation { position: sticky; right: 0; z-index: 1; width: 1%; text-align: right; box-shadow: -8px 0 8px -8px rgb(0 0 0 / .18); }
 th.operation { z-index: 3; }
