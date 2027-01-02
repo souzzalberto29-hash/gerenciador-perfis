@@ -102,7 +102,7 @@ test('tela: comprar, pagar, receber, renovar e avisos', async (t) => {
   await click('Falar com o suporte', buy);
   const support = page.locator('#support');
   assert.match(await support.getByLabel('O que está acontecendo?').inputValue(), /^Não consegui comprar uma proxy IPv4 \(USA\)\. Apareceu: "A compra de proxies está indisponível/);
-  await support.getByText('A resposta chega no e-mail ana@teste.com').waitFor();
+  await support.getByText('Sua mensagem vai para suporte@adsprofiles.com. A resposta chega no e-mail da sua conta.').waitFor();
   assert.equal(await support.getByRole('link', { name: 'Chamar no WhatsApp' }).getAttribute('href'), `${fake.account.url}/suporte`);
   await shot('suporte-2-escrever');
   fake.supportDown = true;
