@@ -65,6 +65,10 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
     res.json(withStatus(profileManager.updateProfile(req.params.id, req.body)));
   });
 
+  router.put('/labels', (req, res) => {
+    res.json(profileManager.changeLabel(req.body, (id) => backupService.assertNotRestoring(id)));
+  });
+
   // Vai para a lixeira. Apagar de vez é em DELETE /trash/:id.
   router.delete('/profiles/:id', (req, res) => {
     const { id } = req.params;

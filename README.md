@@ -65,6 +65,7 @@ data/                   criada ao rodar: profiles.db + profiles/<id>/ (fora do g
 | `GET /profiles` | lista todos (senha do proxy escondida: `********`) |
 | `GET /profiles/:id` | busca um (senha do proxy escondida) |
 | `PUT /profiles/:id` | altera só os campos enviados |
+| `PUT /labels` | cria, renomeia ou apaga um grupo ou uma tag (`kind`: `group` ou `tag`) em todos os perfis: sem `from` cria, sem `to` apaga, e `profile_ids` são os perfis que ficam com ele |
 | `DELETE /profiles/:id` | manda para a lixeira (precisa estar fechado) |
 | `GET /trash` | perfis na lixeira; somem de vez depois de 30 dias |
 | `POST /trash/:id/restore` | devolve o perfil, com logins, grupo e proxy |

@@ -1,6 +1,7 @@
 import { refreshBackup } from './backup.js';
 import { FINGERPRINT, offerDownload } from './engineDownload.js';
 import { engineChange, engineName, fillEngine } from './engineField.js';
+import { renderLabels, startLabels } from './labels.js';
 import { loadProxies, proxyName, refreshProxies, showProxiesDown } from './proxies.js';
 import { refreshPurchases, renewProxy } from './purchases.js';
 import { fillRegion, openProfile, readRegion } from './regionField.js';
@@ -161,31 +162,6 @@ function renderToolbar(visible) {
   $('select-all').indeterminate = marked > 0 && marked < visible.length;
 }
 
-/** Abas Grupos e Tags: quantos perfis em cada um. */
-function renderSummary() {
-  const isGroups = tab === 'groups';
-  const counts = new Map();
-  for (const p of profiles) {
-    for (const key of isGroups ? [p.group_name] : p.tags) {
-      const count = counts.get(key) ?? { total: 0, open: 0 };
-      count.total += 1;
-      if (p.status !== 'closed') count.open += 1;
-      counts.set(key, count);
-    }
-  }
-  $('summary-kind').textContent = isGroups ? 'Grupo' : 'Tag';
-  replaceRows($('summary-rows'), [...counts].sort(([a], [b]) => byText(a, b)).map(([key, count]) => {
-    const tr = document.createElement('tr');
-    tr.dataset.id = key;
-    const operation = actionsCell(button('Ver perfis', 'show'));
-    operation.className = 'operation';
-    tr.append(cell(key || NO_GROUP, 'name'), cell(count.total, ''), cell(count.open, ''), operation);
-    return tr;
-  }));
-  $('summary-empty').hidden = counts.size > 0;
-  $('summary-empty').textContent = isGroups ? 'Nenhum grupo ainda.' : 'Nenhuma tag ainda.';
-}
-
 function trashRow(profile) {
   const tr = document.createElement('tr');
   tr.dataset.id = profile.id;
@@ -220,7 +196,7 @@ function render() {
   const panel = ['groups', 'tags'].includes(tab) ? 'summary' : tab;
   for (const el of document.querySelectorAll('[data-panel]')) el.hidden = el.dataset.panel !== panel;
   if (tab === 'trash') return renderTrash();
-  if (tab !== 'profiles') return renderSummary();
+  if (tab !== 'profiles') return renderLabels(profiles, tab, byText);
 
   renderGroupOptions();
   const found = filteredProfiles();
@@ -483,14 +459,21 @@ document.querySelector('.tabs').addEventListener('click', (event) => {
   tab = next;
   render();
 });
-$('summary-rows').addEventListener('click', (event) => {
-  if (!event.target.closest('button')) return;
-  const { id } = event.target.closest('tr').dataset;
-  groupFilter = tab === 'groups' ? id : null;
-  tagFilter = tab === 'tags' ? id : null;
-  $('search').value = '';
-  tab = 'profiles';
-  applyFilter();
+startLabels({
+  run,
+  onShow(kind, name) {
+    groupFilter = kind === 'group' ? name : null;
+    tagFilter = kind === 'tag' ? name : null;
+    $('search').value = '';
+    tab = 'profiles';
+    applyFilter();
+  },
+  /** Quem estava filtrando pelo nome antigo continua vendo os mesmos perfis. */
+  async onChange(kind, before, after) {
+    if (before !== null && kind === 'group' && groupFilter === before) groupFilter = after;
+    if (before !== null && kind === 'tag' && tagFilter === before) tagFilter = after;
+    await refresh();
+  },
 });
 
 $('trash-rows').addEventListener('click', (event) => {

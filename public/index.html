@@ -85,6 +85,10 @@
     </div>
 
     <div class="panel" data-panel="summary" hidden>
+      <div class="toolbar">
+        <button id="new-label" type="button" class="primary"></button>
+        <span id="label-about" class="muted"></span>
+      </div>
       <div class="table-wrap">
         <table>
           <thead><tr><th id="summary-kind"></th><th>Perfis</th><th>Abertos</th><th class="operation">Operação</th></tr></thead>
@@ -189,6 +193,10 @@
     <button type="button" data-action="edit">Editar</button>
     <button type="button" data-action="delete" class="danger">Apagar</button>
   </div>
+  <div id="label-menu" class="menu" popover>
+    <button type="button" data-action="edit">Editar</button>
+    <button type="button" data-action="delete" class="danger">Apagar</button>
+  </div>
   <datalist id="group-names"></datalist>
 
   <dialog id="group-editor" aria-labelledby="group-title">
@@ -198,6 +206,23 @@
         <input name="group_name" list="group-names" autocomplete="off">
         <small>Escolha um grupo ou digite um nome novo. Vazio = sem grupo.</small>
       </label>
+      <p class="error" role="alert" hidden></p>
+      <div class="actions">
+        <button type="button" data-close>Cancelar</button>
+        <button type="submit" class="primary">Salvar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="label-editor" aria-labelledby="label-title">
+    <form id="label-form" autocomplete="off">
+      <h2 id="label-title"></h2>
+      <label><span id="label-name"></span> <input name="label" required maxlength="60"></label>
+      <div class="field">
+        <strong>Quais perfis entram?</strong>
+        <div id="label-profiles" class="picks" role="group" aria-label="Quais perfis entram?"></div>
+        <small id="label-note"></small>
+      </div>
       <p class="error" role="alert" hidden></p>
       <div class="actions">
         <button type="button" data-close>Cancelar</button>

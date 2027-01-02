@@ -11,6 +11,7 @@ import { maskProxy, parseProxy } from '../utils/proxy.js';
 import { normalizeTags } from '../utils/tags.js';
 import { DEFAULT_ENGINE, normalizeEngine } from '../engine/names.js';
 import { buildFingerprint, withoutRemovedFields } from './fingerprint.js';
+import { planLabelChange } from './labels.js';
 
 function normalizeName(name) {
   if (typeof name !== 'string' || !name.trim()) throw new ValidationError('name é obrigatório');
@@ -102,6 +103,7 @@ export class ProfileManager {
             tags = @tags, group_name = @group_name, notes = @notes, engine = @engine, updated_at = @updated_at
         WHERE id = @id
       `),
+      labels: db.prepare('UPDATE profiles SET group_name = @group_name, tags = @tags, updated_at = @updated_at WHERE id = @id'),
       opened: db.prepare('UPDATE profiles SET last_opened_at = ?, engine_version = COALESCE(?, engine_version) WHERE id = ?'),
       identity: db.prepare('UPDATE profiles SET hardware_identity = ? WHERE id = ?'),
       trash: db.prepare(`${SELECT} WHERE deleted_at IS NOT NULL ORDER BY deleted_at DESC, profiles.rowid DESC`),
@@ -213,6 +215,24 @@ export class ProfileManager {
     })();
     logger.info('Perfil alterado', { id });
     return this.getProfileById(id);
+  }
+
+  /**
+   * Cria, renomeia ou apaga um grupo ou uma tag em todos os perfis de uma vez (veja src/core/labels.js).
+   * `assertFree(id)` lança se um dos perfis não puder mudar agora: aí nenhum muda.
+   */
+  changeLabel(change, assertFree = () => {}) {
+    const planned = this.#db.transaction(() => {
+      const rows = planLabelChange(this.getAllProfiles(), this.getTrash(), change ?? {});
+      const now = new Date().toISOString();
+      for (const row of rows) {
+        assertFree(row.id);
+        this.#statements.labels.run({ ...row, tags: JSON.stringify(row.tags), updated_at: now });
+      }
+      return rows;
+    })();
+    logger.info('Grupo ou tag alterado', { kind: change.kind, profiles: planned.length });
+    return { changed: planned.length };
   }
 
   recordOpened(id, engineVersion = null) {
