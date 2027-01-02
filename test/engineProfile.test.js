@@ -370,15 +370,16 @@ test('tela: em massa, recusar o download pergunta uma vez só; o padrão abre no
   const { release, requests } = await fakeRelease(t);
   const { url, profileManager, browserLauncher } = await startTestBackend(t, { engineRelease: release });
   await profileManager.createProfile('Comum');
-  for (const name of ['F1', 'F2', 'F3']) await profileManager.createProfile(name, null, { engine: 'clearcote' });
+  // Nomes que não cabem no código do perfil (0-9, a-f), que também aparece na linha.
+  for (const name of ['Loja1', 'Loja2', 'Loja3']) await profileManager.createProfile(name, null, { engine: 'clearcote' });
   const { page, row, goto } = await openPage(t, url);
   await goto();
-  await row('F3').waitFor();
+  await row('Loja3').waitFor();
   await page.getByLabel('Selecionar todos desta página').check();
   await page.locator('#bulk-open').click();
   await page.locator('#engine-dialog').getByRole('button', { name: 'Fechar janela' }).click();
   await page.getByRole('button', { name: 'Abrir todos mesmo assim' }).click(); // estão todos sem proxy
-  await page.getByText(/^F2: O navegador deste perfil ainda não foi baixado.*F1: /).waitFor();
+  await page.getByText(/^Loja2: O navegador deste perfil ainda não foi baixado.*Loja1: /).waitFor();
   assert.equal(await page.locator('#engine-dialog').isVisible(), false);
   await row('Comum').getByText('Aberto', { exact: true }).waitFor();
   assert.deepEqual([requests.length, browserLauncher.openCount], [0, 1]);
