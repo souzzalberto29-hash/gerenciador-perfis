@@ -4,8 +4,9 @@ import { ValidationError } from '../utils/errors.js';
 import { logger } from '../utils/logger.js';
 
 export const APP_SETTINGS_FILE = 'opcoes.json';
-/** O que fazer quando o perfil vai sair pelo mesmo IP de outro: avisar ou não abrir. */
+/** O que fazer quando o proxy do perfil sai pelo mesmo IP de outro: avisar ou não abrir. */
 const SHARED_IP = ['warn', 'block'];
+const DEFAULT_SHARED_IP = 'block';
 
 /** Escolhas da conta. Ficam num arquivo ao lado do banco, como as do backup. */
 export class AppSettings {
@@ -20,7 +21,7 @@ export class AppSettings {
     } catch (error) {
       if (error.code !== 'ENOENT') logger.error('Opções ilegíveis: voltei ao padrão', error);
     }
-    this.#values = { shared_ip: SHARED_IP.includes(saved.shared_ip) ? saved.shared_ip : 'warn' };
+    this.#values = { shared_ip: SHARED_IP.includes(saved.shared_ip) ? saved.shared_ip : DEFAULT_SHARED_IP };
   }
 
   get() {

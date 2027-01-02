@@ -26,7 +26,8 @@ async function start(t) {
 
 test('IP repetido: avisa com o mesmo proxy, com outro proxy no mesmo IP e sem proxy', async (t) => {
   const [a, b, c] = await Promise.all([startFakeProxy(t), startFakeProxy(t), startFakeProxy(t, { ip: '203.0.113.9' })]);
-  const { create, tryOpen, proxyStore, profileManager, open } = await start(t);
+  const { create, tryOpen, proxyStore, profileManager, open, api } = await start(t);
+  await api('PUT', '/settings', { shared_ip: 'warn' });
   const one = await create('Um', a.text);
   assert.equal(await tryOpen(one), 'abriu'); // sozinho no IP
   const same = await create('Mesmo proxy', a.text);
@@ -59,13 +60,16 @@ test('IP repetido: avisa com o mesmo proxy, com outro proxy no mesmo IP e sem pr
   assert.equal(await tryOpen(same), 'abriu');
 });
 
-test('IP repetido: a opção de não abrir vale para qualquer pedido e fica guardada', async (t) => {
+test('IP repetido: com proxy já vem sem abrir, vale para qualquer pedido e fica guardada', async (t) => {
+  const proxy = await startFakeProxy(t);
   const { create, tryOpen, api, dir } = await start(t);
-  const one = await create('Um');
-  await create('Dois');
-  assert.deepEqual((await api('GET', '/settings')).body, { shared_ip: 'warn' });
-  assert.equal(await tryOpen(one, {}), 'abriu'); // quem usa a API sem pedir o aviso segue como antes
-  const two = await create('Três');
+  const one = await create('Um', proxy.text);
+  const two = await create('Dois', proxy.text);
+  assert.deepEqual((await api('GET', '/settings')).body, { shared_ip: 'block' });
+  assert.equal((await tryOpen(two)).code, 'IP_SHARED_BLOCKED');
+  assert.deepEqual((await api('PUT', '/settings', { shared_ip: 'warn' })).body, { shared_ip: 'warn' });
+  assert.deepEqual(new AppSettings(dir).get(), { shared_ip: 'warn' }); // quem desligou continua desligado
+  assert.equal(await tryOpen(one, {}), 'abriu'); // pela API, sem pedir o aviso
   assert.equal((await api('PUT', '/settings', { shared_ip: 'talvez' })).status, 400);
   assert.equal((await api('PUT', '/settings')).status, 400);
   assert.deepEqual((await api('PUT', '/settings', { shared_ip: 'block' })).body, { shared_ip: 'block' });
@@ -74,16 +78,28 @@ test('IP repetido: a opção de não abrir vale para qualquer pedido e fica guar
     assert.equal(error.code, 'IP_SHARED_BLOCKED');
     assert.match(error.message, /O perfil não foi aberto\.$/);
   }
+
+  // Sem proxy a opção não trava: só avisa.
+  await create('Sem 1');
+  const bare = await create('Sem 2');
+  assert.equal((await tryOpen(bare)).code, 'IP_SHARED');
+  assert.equal(await tryOpen(bare, { shared_ip: 'accept' }), 'abriu');
+
+  assert.deepEqual(new AppSettings(dir).get(), { shared_ip: 'block' });
+  await fs.rm(path.join(dir, APP_SETTINGS_FILE));
   assert.deepEqual(new AppSettings(dir).get(), { shared_ip: 'block' });
   t.mock.method(console, 'error', () => {});
   await fs.writeFile(path.join(dir, APP_SETTINGS_FILE), '{ruim');
-  assert.deepEqual(new AppSettings(dir).get(), { shared_ip: 'warn' });
+  assert.deepEqual(new AppSettings(dir).get(), { shared_ip: 'block' });
 });
 
-test('tela: IP repetido pergunta antes de abrir, leva a trocar o proxy e pode bloquear', async (t) => {
+test('tela: IP repetido não abre com proxy, só avisa sem proxy, e a opção desliga', async (t) => {
+  const proxy = await startFakeProxy(t);
   const { create, url, open } = await start(t);
-  const loja = await create('Loja');
-  await create('Anúncios');
+  const loja = await create('Loja', proxy.text);
+  await create('Anúncios', proxy.text);
+  await create('Sem proxy 1');
+  await create('Sem proxy 2');
   const browser = await chromium.launch();
   t.after(() => browser.close());
   const page = await browser.newPage({ viewport: { width: 1320, height: 820 } });
@@ -96,37 +112,32 @@ test('tela: IP repetido pergunta antes de abrir, leva a trocar o proxy e pode bl
   const press = (name, scope = dialog) => scope.getByRole('button', { name, exact: true }).click();
 
   await page.goto(url);
-  await press('Abrir', row);
-  await dialog.getByText('igual a: Anúncios.').waitFor();
-  await shot('ip-aviso');
+  const bare = page.locator('#rows tr').filter({ hasText: 'Sem proxy 1' });
+  await press('Abrir', bare);
+  await dialog.getByText('igual a: Sem proxy 2.').waitFor();
+  await dialog.getByText('Em perfis sem proxy, o programa só avisa.').waitFor();
+  await shot('ip-sem-proxy');
   await press('Cancelar');
-  await row.getByRole('button', { name: 'Abrir', exact: true }).and(page.locator(':enabled')).waitFor();
+  await bare.getByRole('button', { name: 'Abrir', exact: true }).and(page.locator(':enabled')).waitFor();
   assert.equal(open.size, 0);
 
-  await press('Abrir', row);
-  await press('Trocar o proxy');
-  await page.getByText('Editar perfil').waitFor();
-  await shot('ip-editar');
-  await press('Cancelar', page.locator('#editor'));
-
-  await page.getByRole('navigation').getByRole('button', { name: 'Proxies' }).click();
-  await page.getByLabel('Não abrir perfil com IP repetido').check();
-  await page.locator('#block-shared-ip:enabled:checked').waitFor();
-  await shot('ip-opcao');
-  await page.getByRole('navigation').getByRole('button', { name: 'Perfis' }).click();
   await press('Abrir', row);
   await dialog.getByText('Perfil não aberto: IP repetido').waitFor();
   assert.equal(await dialog.getByRole('button', { name: 'Abrir mesmo assim' }).isVisible(), false);
   await shot('ip-bloqueado');
-  await page.keyboard.press('Escape');
+  await press('Trocar o proxy');
+  await page.getByText('Editar perfil').waitFor();
+  await press('Cancelar', page.locator('#editor'));
 
   // Em massa, bloqueado: sem pergunta, com o motivo no topo.
-  await page.getByLabel('Selecionar todos desta página').check();
+  await row.getByRole('checkbox').check();
   await page.locator('#bulk-open').click();
-  await page.locator('#message').getByText(/Loja: Este perfil está sem proxy/).waitFor();
+  await page.locator('#message').getByText(/Loja: Este perfil sai pelo mesmo IP/).waitFor();
   assert.equal(open.size, 0);
 
   await page.getByRole('navigation').getByRole('button', { name: 'Proxies' }).click();
+  await page.locator('#block-shared-ip:enabled:checked').waitFor(); // já vem ligada
+  await shot('ip-opcao');
   await page.getByLabel('Não abrir perfil com IP repetido').uncheck();
   await page.locator('#block-shared-ip:enabled:not(:checked)').waitFor();
   await page.getByRole('navigation').getByRole('button', { name: 'Perfis' }).click();

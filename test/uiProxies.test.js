@@ -50,21 +50,31 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   await row.getByText('BR, America/Sao_Paulo').waitFor();
   await page.getByText('O proxy recusou a conexão').waitFor();
 
-  await click('Copiar proxy', row);
-  await row.getByRole('button', { name: 'Copiado', exact: true }).waitFor();
+  const menu = page.locator('#proxy-menu');
+  const more = async (name, scope = row) => {
+    await click('Mais opções', scope);
+    if (name) await click(name, menu);
+  };
+  await more();
+  assert.equal(await menu.getByRole('button', { name: 'Girar IP' }).isVisible(), false); // sem link de rotação
+  await shot('proxies-menu');
+  await click('Copiar proxy', menu);
+  await menu.getByRole('button', { name: 'Copiado', exact: true }).waitFor();
   assert.deepEqual(copies, [`http://maria:segredo@127.0.0.1:${fake.port}`]);
   await shot('proxies-copiado');
-  await row.getByRole('button', { name: 'Copiar proxy', exact: true }).waitFor(); // o aviso some sozinho
+  await menu.waitFor({ state: 'hidden' }); // fecha sozinho
 
-  await click('Perfis', row);
+  await more('Perfis');
   await page.getByLabel(evil).check();
   await page.getByLabel('Loja').check();
   await click('Salvar');
   await row.getByText('2 perfis saem pelo IP 203.0.113.1').waitFor();
-  assert.ok(await row.getByRole('button', { name: 'Apagar' }).isDisabled());
+  await more();
+  assert.ok(await menu.getByRole('button', { name: 'Apagar' }).isDisabled());
+  await page.keyboard.press('Escape');
   assert.equal(proxyStore.list().find((p) => p.last_ip).profiles.length, 2);
 
-  await click('Editar', row);
+  await more('Editar');
   await page.getByLabel('Apelido').fill(evil);
   await page.getByLabel('Link de rotação').fill('file:///c:/x');
   await shot('proxies-editar');
@@ -73,7 +83,7 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   await page.getByLabel('Link de rotação').fill(`http://127.0.0.1:${provider.address().port}/?k=token`);
   await click('Salvar');
   await shot('proxies-lista');
-  await click('Girar IP', row);
+  await more('Girar IP');
   await row.getByText('IP girado depois do teste').waitFor();
   assert.equal(rotations, 1);
   assert.equal(await page.locator('img').count(), 0);
@@ -106,7 +116,7 @@ test('tela de proxies: importar, testar, associar, girar, editar e apagar', asyn
   await shop.getByText('Sem proxy').waitFor();
   await click('Proxies');
   const dead = page.locator('#proxy-rows tr').filter({ hasText: 'recusou a conexão' });
-  await click('Apagar', dead);
+  await more('Apagar', dead);
   await dead.waitFor({ state: 'detached' });
   assert.equal(proxyStore.list().length, 1);
   assert.deepEqual(problems, []);

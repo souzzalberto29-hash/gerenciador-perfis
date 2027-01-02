@@ -67,6 +67,23 @@ export function actionsCell(...buttons) {
   return td;
 }
 
+/** O botão de três pontos no fim da linha. */
+export function moreButton() {
+  const more = button('', 'menu', { className: 'square plain' });
+  more.setAttribute('aria-label', 'Mais opções');
+  more.append(icon('more'));
+  return more;
+}
+
+/** Abre o menu embaixo do botão, sem sair da janela. */
+export function showMenu(menu, target) {
+  menu.showPopover();
+  const box = target.getBoundingClientRect();
+  menu.style.left = `${Math.max(8, box.right - menu.offsetWidth)}px`;
+  menu.style.top = `${Math.min(box.bottom + 4, window.innerHeight - menu.offsetHeight - 8)}px`;
+  menu.querySelector('button').focus();
+}
+
 /** Redesenhar troca os botões: devolve o foco para quem usa teclado. */
 export function replaceRows(tbody, rows) {
   const focused = tbody.contains(document.activeElement) ? document.activeElement.closest('[data-action]') : null;

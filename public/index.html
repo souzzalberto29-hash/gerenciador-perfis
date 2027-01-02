@@ -129,7 +129,7 @@
         <button id="import" type="button" class="primary">Importar lista</button>
         <button id="new-proxy" type="button">Novo proxy</button>
         <button id="test-all" type="button">Testar todos</button>
-        <label class="check end"><input id="block-shared-ip" type="checkbox"> Não abrir perfil com IP repetido</label>
+        <label class="check end" title="Vale para perfis com proxy. Sem proxy, o programa só avisa."><input id="block-shared-ip" type="checkbox"> Não abrir perfil com IP repetido</label>
       </div>
       <div class="table-wrap">
         <table>
@@ -179,6 +179,13 @@
   </main>
 
   <div id="row-menu" class="menu" popover>
+    <button type="button" data-action="edit">Editar</button>
+    <button type="button" data-action="delete" class="danger">Apagar</button>
+  </div>
+  <div id="proxy-menu" class="menu" popover>
+    <button type="button" data-action="copy">Copiar proxy</button>
+    <button type="button" data-action="users">Perfis</button>
+    <button type="button" data-action="rotate">Girar IP</button>
     <button type="button" data-action="edit">Editar</button>
     <button type="button" data-action="delete" class="danger">Apagar</button>
   </div>

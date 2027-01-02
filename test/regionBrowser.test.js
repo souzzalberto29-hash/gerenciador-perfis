@@ -33,9 +33,10 @@ test('ponta a ponta: sem proxy, a página vê o fuso do PC e o idioma da configu
 
 test('tela: campos de fuso e idioma, e a pergunta quando o país muda', async (t) => {
   const fake = await startFakeProxy(t, GERMANY);
-  const { url, dir, profileManager, proxyStore, browserLauncher } = await startTestBackend(t, {
+  const { api, url, dir, profileManager, proxyStore, browserLauncher } = await startTestBackend(t, {
     ipLookupUrl: FAKE_LOOKUP, browserEngine: { name: 'playwright' }, // o Clearcote exige download
   });
+  await api('PUT', '/settings', { shared_ip: 'warn' }); // dois perfis dividem o proxy de propósito
   const browser = await chromium.launch();
   t.after(() => browser.close());
   // Só a tela usa navegador de verdade: os perfis abrem de mentira, para poupar memória.

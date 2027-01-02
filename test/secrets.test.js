@@ -419,7 +419,8 @@ test('tela: avisa senha ilegível, aceita a nova e apaga as cópias antigas', as
   await page.getByText('1 cópia(s) antiga(s) do banco').waitFor();
   await shot('segredos-aviso');
 
-  await row.getByRole('button', { name: 'Editar' }).click();
+  await row.getByRole('button', { name: 'Mais opções' }).click();
+  await page.locator('#proxy-menu').getByRole('button', { name: 'Editar' }).click();
   assert.equal(await page.getByLabel('Senha').getAttribute('placeholder'), 'Ilegível. Digite de novo.');
   await page.getByLabel('Senha').fill('nova');
   await page.locator('#proxy-form').getByRole('button', { name: 'Salvar' }).click();

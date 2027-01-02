@@ -96,7 +96,7 @@ export function createRoutes({ backupService, profileManager, browserLauncher, p
     await engines.get(current.engine);
     const { identity, save, pc } = await prepareIdentity(current, choice, readPc);
     // Fuso e idioma saem do proxy. { "force": true } confirma um COUNTRY_CHANGED.
-    // { "shared_ip": "ask" } pede o aviso de IP repetido. A opção de não abrir vale para qualquer pedido.
+    // { "shared_ip": "ask" } pede o aviso de IP repetido. A opção de não abrir vale para qualquer pedido de perfil com proxy.
     const profile = await proxyService.prepareOpen(() => profileManager.getProfileById(req.params.id), {
       force: req.body?.force === true, askSharedIp: req.body?.shared_ip === 'ask',
     });
